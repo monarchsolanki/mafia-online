@@ -38,6 +38,8 @@ export interface Role {
   unique: boolean;
   custom?: boolean;
   appearsTown?: boolean;
+  looksGuilty?: boolean;
+  looksInnocent?: boolean;
   hiddenMember?: boolean;
 }
 
