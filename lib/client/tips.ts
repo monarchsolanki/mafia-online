@@ -76,3 +76,39 @@ const TEAM_TIPS: Record<string, string[]> = {
 export function tipsFor(roleId: string | undefined, team: string): string[] {
   return (roleId && TIPS[roleId]) || TEAM_TIPS[team === "town" || team === "mafia" ? team : "neutral"];
 }
+
+// Table talk for the role sheet: how a liar passes as this role, and how the table catches them.
+export const BLUFF: Record<string, { fake: string; catch: string }> = {
+  villager: { fake: "The safest claim for anyone evil — there is nothing to check.", catch: "Ask what they’ve noticed. A Villager’s only work is reading the table, so empty answers are a tell." },
+  doctor: { fake: "Claim you healed whoever survived the night. Nobody can check a heal.", catch: "Ask for every heal, night by night. If two players claim Doctor and the list holds one, someone is lying." },
+  police: { fake: "A false thumbs up on an innocent is the Mafia’s favourite lie: it gets Town executed.", catch: "Ask for every check, in order. Real results never change; a fake’s story grows to fit the day." },
+  investigator: { fake: "Read out four roles for your target and make one sound guilty.", catch: "Every role in a real list is a role in this game. A list naming something that can’t be here is a lie." },
+  vigilante: { fake: "Claim a death you had nothing to do with as your shot.", catch: "The Vigilante can’t shoot on Night 1, and has only three bullets. Count them." },
+  bodyguard: { fake: "Claim you guarded whoever is still alive.", catch: "A Bodyguard who stops a kill usually dies doing it. A living ‘Bodyguard’ with a save story is suspect." },
+  mayor: { fake: "It can’t be faked — the Game Master confirms a real reveal.", catch: "Ask them to reveal. Only a real Mayor’s vote is counted extra." },
+  jailkeeper: { fake: "Claim you jailed someone to explain why they did nothing.", catch: "A jailed player is told they were jailed. Ask the ‘prisoner’." },
+  tracker: { fake: "Invent a visit to put an innocent at the scene.", catch: "Pair it with a Lookout: a visit one saw and the other didn’t is a lie." },
+  lookout: { fake: "Invent a visitor at the victim’s house.", catch: "A real Lookout sees every visitor, Doctors included. Ask for the whole list." },
+  watcher: { fake: "Claim a suspect ‘went out’ on the night of a kill.", catch: "Counts must add up. Ask the claimed visitors whether they really went there." },
+  escort: { fake: "Claim you blocked someone to explain a quiet night.", catch: "A blocked power role knows their action failed. Ask them." },
+  veteran: { fake: "Claim alerts to scare visitors away from you.", catch: "Three alerts only, and an alert Veteran shoots every visitor. Ask who claims to have visited them." },
+  medium: { fake: "Report a ‘reading’ that clears your dead teammate.", catch: "Check it against every role already revealed." },
+  psychic: { fake: "Name three Town players as ‘one of these is evil’.", catch: "Odd nights give three names, even nights two. A wrong count is a fake." },
+  gunsmith: { fake: "Call a Town member armed.", catch: "Vigilantes, Bodyguards and Veterans really are armed. ‘Armed’ alone is not guilt." },
+  marshal: { fake: "Call an innocent a killer.", catch: "Ask why a ‘killer’ has never been seen killing, and who else checked them." },
+  neighbour: { fake: "Say one of your neighbours is a killer to throw suspicion.", catch: "The neighbours are the living players either side in the seating. If the names don’t match, it’s a lie." },
+  mortician: { fake: "Lie about the executed player’s role.", catch: "If roles are revealed at death, it’s checkable. If not, ask the Medium." },
+  tipster: { fake: "Pair two Town players as ‘one of these is Mafia’.", catch: "There’s one tip only, on Night 1. A second tip is a lie." },
+  accuser: { fake: "An accusation is made in front of everyone, so it can’t be faked.", catch: "A wrong accusation costs the Accuser their vote. Watch who can’t vote tomorrow." },
+  saint: { fake: "Claim Saint to scare the town off executing you.", catch: "There is only ever one Saint. Two claims means at least one liar — and one of them is gambling the game." },
+  blacksheep: { fake: "Mafia caught by the Police claim Black Sheep.", catch: "Check the possible roles. If the Black Sheep can’t be in this game, the claim is false." },
+  twin: { fake: "Claim to be a Twin and name a partner who can’t deny it — because they’re dead.", catch: "A real pair confirm each other while both are alive." },
+  jester: { fake: "", catch: "Acting guilty on purpose is a Jester’s tell — executing them hands them the win." },
+  executioner: { fake: "", catch: "Pushing for the same player day after day, with little reason, is the Executioner’s tell." },
+  godfather: { fake: "Claim a Town role and dare the Police to check you.", catch: "A thumbs down isn’t proof. The Godfather may read innocent." },
+  mafia: { fake: "Claim Villager and stay quiet.", catch: "Watch the votes: the Mafia rarely vote out their own." },
+  framer: { fake: "Claim an investigator role and ‘confirm’ your own frame.", catch: "Two checks that disagree on one player mean a frame — or a liar." },
+  disguiser: { fake: "", catch: "A suspicious player who keeps checking clean may be disguised." },
+  sleeper: { fake: "", catch: "Every check says the Sleeper is a harmless Villager — even after it wakes. A clean check is not proof." },
+  serialkiller: { fake: "Claim a protective role to explain why you’re still alive.", catch: "Escorts who block a Serial Killer get attacked. A dead Escort points at their last target." },
+};

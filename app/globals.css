@@ -190,6 +190,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .chip.solid { background: var(--ink); color: var(--ground); }
 .chip.blood { background: color-mix(in oklab, var(--blood) 22%, transparent); }
 .chip.muted { color: var(--ink-2); }
+.chip.tap { cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 600; }
+.chip.tap .ic { color: var(--ink-2); }
+.chip.tap:hover { background: color-mix(in oklab, var(--ink) 16%, transparent); }
+.chip.tap:active { transform: scale(0.96); }
 .team { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 620; color: var(--ink-2); }
 .team::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tc, var(--ink-2)); }
 .team.town { --tc: var(--team-town); } .team.mafia { --tc: var(--team-mafia); } .team.cult, .team.vampire { --tc: var(--team-cult); } .team.solo, .team.neutral { --tc: var(--team-neutral); }

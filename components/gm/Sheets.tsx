@@ -12,6 +12,9 @@ import { setupLink, type SharedSetup } from "@/lib/client/share";
 import { groupStats } from "@/lib/client/stats";
 import { playedHistory } from "@/lib/client/history";
 import { fxChips } from "./Players";
+import { Voice } from "@/lib/client/voice";
+import { wakeLine, sleepLine, openLine, CLOSE_LINE } from "@/lib/client/script";
+import { effN, taste, roleCount } from "@/lib/client/store";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const Head = ({ title, icon }: { title: string; icon?: string }) => (
@@ -47,9 +50,17 @@ function Menu() {
       <Head title="Menu" />
       <div className="list">
         <div className="toggle"><div className="grow"><b id="mnu-snd">Sound</b><span>Night drone, chimes, the heartbeat and the kill.</span></div><button className="switch" role="switch" aria-checked={A.prefs.sound} aria-labelledby="mnu-snd" onClick={act.toggleSound} /></div>
+        {Voice.supported && <div className="toggle"><div className="grow"><b id="mnu-voice">Narrator</b><span>Reads each night call, the dawn news and the executions aloud, so you can close your eyes too.</span></div><button className="switch" role="switch" aria-checked={!!A.prefs.voice} aria-labelledby="mnu-voice" onClick={act.voiceToggle} /></div>}
         {Cloud.host ? <MenuRow icon="user" title={Cloud.host.displayName} desc="Your account, saved setups and games" onClick={() => act.openSheet("account")} />
           : Cloud.status === "out" ? <MenuRow icon="user" title="Sign in" desc="Keep setups, groups and games on every device" onClick={() => act.openSheet("signin")} /> : null}
       </div>
+      {(roleCount() > 0 || s.phase === "night") && <>
+        <h3 className="label" style={{ marginTop: 22 }}>For the table</h3>
+        <div className="list">
+          {s.phase === "night" && <MenuRow icon="scroll" title={`Night ${s.night} script`} desc="Every call tonight, in order — to read from, print, or have read aloud." onClick={() => act.openSheet("script")} />}
+          {roleCount() > 0 && <MenuRow icon="book" title="Possible roles" desc="Tell the table which roles might be in play, with decoys so it gives nothing away." onClick={() => act.openSheet("possible")} />}
+        </div>
+      </>}
       {inGame && <>
         <h3 className="label" style={{ marginTop: 22 }}>Restart</h3>
         <div className="list">
@@ -72,6 +83,94 @@ function Menu() {
   );
 }
 
+/** A line of the night script, with a button that reads it aloud. */
+function SayLine({ text, strong }: { text: string; strong?: boolean }) {
+  return (
+    <div className="row nowrap" style={{ gap: 8, alignItems: "flex-start" }}>
+      <span className="grow" style={{ fontWeight: strong ? 650 : undefined, paddingTop: 6 }}>{text}</span>
+      {Voice.supported && <button className="iconbtn" onClick={() => act.speak(text)} aria-label={`Read aloud: ${text}`}><Icon name="volume" size="sm" /></button>}
+    </div>
+  );
+}
+function ScriptSheet() {
+  const s = A.s;
+  if (s.phase !== "night") return <><Head title="Tonight’s script" icon="scroll" /><p className="muted">The script is ready when night falls.</p></>;
+  const steps = E.nightSteps(s); const cur = A.ui.nightIdx;
+  return (
+    <>
+      <Head title={`Night ${s.night} script`} icon="scroll" />
+      <p className="small muted">Every call tonight, in order. Read it straight from here{Voice.supported ? ", or tap the speaker to have a line read aloud" : ""}. Names in grey are for your eyes only.</p>
+      <ol className="list" style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
+        <li className="li" style={{ display: "block" }}><SayLine text={openLine(s)} strong /></li>
+        {steps.map((st, i) => {
+          const done = act.stepState(st);
+          const holders = st.type === "faction" ? st.actors!.map(id => E.pname(s, id)).join(", ") : st.type === "player" ? E.pname(s, st.actor!) : "Nobody alive — call it anyway";
+          return (
+            <li key={st.key} className="li" style={{ display: "block", borderLeft: i === cur ? "3px solid var(--accent)" : "3px solid transparent", paddingLeft: 10 }} aria-current={i === cur ? "step" : undefined}>
+              <div className="spread tiny" style={{ marginBottom: 4 }}><span className="muted">{i + 1}. {holders}</span>{done ? <span className="chip" style={{ height: 22 }}>{done === "done" ? "Recorded" : "Called"}</span> : i === cur ? <span className="chip solid" style={{ height: 22 }}>Now</span> : null}</div>
+              <SayLine text={wakeLine(s, st)} strong />
+              <p className="tiny muted" style={{ margin: "4px 0" }}>Wait for their choice.</p>
+              <SayLine text={sleepLine(st)} />
+            </li>
+          );
+        })}
+        <li className="li" style={{ display: "block" }}><SayLine text={CLOSE_LINE} strong /><p className="tiny muted" style={{ marginTop: 4 }}>Then resolve the night and start the day.</p></li>
+      </ol>
+      <div className="row" style={{ marginTop: 16 }}>
+        <button className="btn sm" onClick={act.printScript}><Icon name="printer" size="sm" />Print the script</button>
+        {Voice.supported && <button className="btn sm" onClick={act.voiceToggle} aria-pressed={!!A.prefs.voice}><Icon name={A.prefs.voice ? "volume" : "mute"} size="sm" />Narrator {A.prefs.voice ? "on" : "off"}</button>}
+      </div>
+      {Voice.supported && <p className="tiny muted" style={{ marginTop: 10 }}>With the narrator on, each call is read aloud as you confirm or skip a step.</p>}
+    </>
+  );
+}
+const TEAM_GROUPS: [string, string, (t: string) => boolean][] = [["Town", "town", t => t === "town"], ["Mafia", "mafia", t => t === "mafia"], ["Others", "neutral", t => t !== "town" && t !== "mafia"]];
+function PossibleSheet() {
+  const s = A.s; const dec = s.setup.decoys || 0; const list = E.possibleRoles(s, dec); const nDec = list.filter(r => r.decoy).length;
+  return (
+    <>
+      <Head title="Possible roles" icon="book" />
+      <p className="small muted">Tell the table which roles might be in play. Add decoys — roles that aren’t in this game — so the list doesn’t give the game away. The decoys stay the same for this game.</p>
+      <h3 className="label" style={{ marginTop: 18, marginBottom: 8 }}>Decoys</h3>
+      <div className="seg" role="group" aria-label="Decoys">{[0, 2, 4, 6].map(n => <button key={n} onClick={() => act.setDecoys(n)} aria-pressed={dec === n}>{n ? `${n}` : "None"}</button>)}</div>
+      <div className="stack" style={{ gap: 12, marginTop: 18 }}>
+        {TEAM_GROUPS.map(([label, cls, f]) => { const rs = list.filter(r => f(r.team)); return rs.length ? (
+          <div key={label}><span className={`team ${cls}`}>{label}</span>
+            <div className="row" style={{ gap: 6, marginTop: 6 }}>{rs.map(r => <span key={r.id} className="chip" style={r.decoy ? { border: "1.5px dashed var(--accent)" } : undefined}><Icon name={r.icon} size="sm" />{r.name}{r.decoy && <b className="tiny" style={{ marginLeft: 4, color: "var(--accent)" }}>decoy</b>}</span>)}</div></div>) : null; })}
+      </div>
+      <p className="small" style={{ marginTop: 14 }}>{list.length} roles listed{nDec ? ` · ${nDec} decoy${nDec === 1 ? "" : "s"} — only you can see which` : ""}.{(s.setup.pool.drunk || 0) > 0 ? " The Drunk card is never listed." : ""}</p>
+      {Online.avail && <div className="toggle" style={{ marginTop: 10 }}><div className="grow"><b id="pr-l">Show on players’ phones</b><span>Joined phones list these roles once the cards are dealt. The decoy marks never leave this device.</span></div><button className="switch" role="switch" aria-checked={!!s.config.shareRoles} aria-labelledby="pr-l" onClick={act.toggleShareRoles} /></div>}
+      <div className="row" style={{ marginTop: 16 }}>
+        <button className="btn sm primary" onClick={act.sharePossible} disabled={!list.length}><Icon name="share" size="sm" />Share the list</button>
+        <button className="btn sm" onClick={act.printPossible} disabled={!list.length}><Icon name="printer" size="sm" />Print</button>
+      </div>
+    </>
+  );
+}
+function SwapSheet({ id, src }: { id: string; src: "rec" | "pool" }) {
+  const s = A.s; const r = E.getRole(s, id); if (!r) return null;
+  const n = s.phase === "setup" && A.ui.setupStep === 0 ? effN() : Math.max(5, s.players.length);
+  const pool = src === "rec" ? E.recommend(n, s.setup.style, s.setup.seed, s, taste.history()).pool : s.setup.pool;
+  const opts = E.swapOptions(s, pool, id); const now = E.balanceOf(s, pool).label;
+  return (
+    <>
+      <Head title={`Swap the ${r.name}`} icon={r.icon} />
+      <p className="small muted">Pick a role to take its place — the closest in strength come first. Balance now: <b style={{ color: "var(--ink)" }}>{now.toLowerCase()}</b>.{src === "rec" ? " Swapping turns the suggestion into your own list." : ""}</p>
+      <div className="list" style={{ marginTop: 10 }}>
+        {opts.map(o => (
+          <button key={o.id} className="li" onClick={() => act.swapRole(id, o.id, src)} style={{ border: 0, background: "none", color: "inherit", textAlign: "left", width: "100%" }}>
+            <Icon name={o.icon} />
+            <span className="grow"><b>{o.name}{o.inList ? <span className="tiny muted" style={{ marginLeft: 6, fontWeight: 500 }}>already in the list</span> : null}</b><span>{o.short}</span></span>
+            <span className="tiny" style={{ textAlign: "right", whiteSpace: "nowrap" }}>{o.dw === 0 ? "same strength" : o.dw > 0 ? `+${o.dw} Town` : `−${Math.abs(o.dw)} Town`}<br /><span className="muted">{o.after}</span></span>
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="btn sm ghost" onClick={() => act.openSheet("role", { id })}><Icon name="info" size="sm" />About the {r.name}</button>
+      </div>
+    </>
+  );
+}
 function PlayerSheet({ id }: { id: string }) {
   const s = A.s; const p = E.getP(s, id); if (!p) return null;
   const r = p.roleId ? role(p.roleId) : null; const death = s.deaths.slice().reverse().find(d => d.id === p.id);
@@ -399,6 +498,9 @@ export function SheetHost() {
       case "diag": return <Diagnose d={sh.data} />;
       case "share-setup": return <ShareSetup i={sh.i} />;
       case "tiebreak": return <TieBreak />;
+      case "script": return <ScriptSheet />;
+      case "possible": return <PossibleSheet />;
+      case "swap": return <SwapSheet id={sh.id} src={sh.src} />;
       case "stats": return <GroupStatsSheet />;
       case "import-setup": return <ImportSetup sh={sh.data} />;
       case "chatlog": return <><Head title="Faction chat" icon="mask" /><ChatLog /></>;

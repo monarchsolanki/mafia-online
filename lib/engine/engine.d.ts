@@ -39,7 +39,7 @@ export interface Role {
   custom?: boolean;
   appearsTown?: boolean;
   looksGuilty?: boolean;
-  looksInnocent?: boolean;
+  looksInnocent?: boolean; overlay?: boolean;
   hiddenMember?: boolean;
 }
 
@@ -81,7 +81,7 @@ export interface Game {
   day: number;
   players: Player[];
   customRoles: Record<string, Role>;
-  setup: { style: string; pool: Record<string, number>; seed: number; autoRecommend?: boolean; poolTouched?: boolean; dealt?: boolean; revealed?: boolean; targetN?: number; disabled?: string[] };
+  setup: { style: string; pool: Record<string, number>; seed: number; autoRecommend?: boolean; poolTouched?: boolean; dealt?: boolean; revealed?: boolean; targetN?: number; disabled?: string[]; decoys?: number };
   config: Record<string, any>;
   actions: Action[];
   dayState: DayState | null;
@@ -233,6 +233,10 @@ declare const Engine: {
   appearance(s: Game, p: Player, ctx: any): any;
   isHidden(s: Game, p: Player): boolean;
   setupWarnings(s: Game, pool?: Record<string, number>): string[];
+  moodOf(s: Game, pool: Record<string, number>): { clues: number; danger: number; deception: number; wildcards: number };
+  explainPool(s: Game, pool: Record<string, number>): string[];
+  swapOptions(s: Game, pool: Record<string, number>, id: string): { id: string; name: string; short: string; icon: string; team: Team; dw: number; inList: boolean; after: string }[];
+  possibleRoles(s: Game, decoys: number): { id: string; name: string; team: Team; short: string; icon: string; decoy: boolean }[];
   stalemate(s: Game): { quietNights: number } | null;
   ackStalemate(s: Game): Game;
   restartGame(s: Game, mode: "same" | "reshuffle" | "setup"): Game;

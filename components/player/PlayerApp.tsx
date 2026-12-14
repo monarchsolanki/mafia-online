@@ -478,6 +478,22 @@ function Players({ pv }: { pv: any }) {
     </section>
   );
 }
+/** The roles the Game Master says might be in play. Some may be decoys: nobody's phone knows which. */
+function Possible({ pv }: { pv: any }) {
+  if (!pv.possible || !pv.possible.length) return null;
+  const groups: [string, string, (t: string) => boolean][] = [["Town", "town", t => t === "town"], ["Mafia", "mafia", t => t === "mafia"], ["Others", "neutral", t => t !== "town" && t !== "mafia"]];
+  return (
+    <section className="section">
+      <div className="section-head"><h2 className="title">Roles that might be in play</h2><span className="small muted">{pv.possible.length}</span></div>
+      <p className="small muted" style={{ marginBottom: 10 }}>Not all of them have to be — the Game Master may have added a few that aren’t.</p>
+      <div className="stack" style={{ gap: 10 }}>
+        {groups.map(([label, cls, f]) => { const rs = pv.possible.filter((r: any) => f(r.team)); return rs.length ? (
+          <div key={label}><span className={`team ${cls}`} style={{ marginBottom: 6, display: "inline-flex" }}>{label}</span>
+            <div className="row" style={{ gap: 6, marginTop: 4 }}>{rs.map((r: any) => <span key={r.name} className="chip" title={r.short}>{r.name}</span>)}</div></div>) : null; })}
+      </div>
+    </section>
+  );
+}
 function PlayScreen() {
   if (!S.data) return <section style={{ marginTop: "20vh" }}><p className="lead">Connecting…</p><Err /></section>;
   const pv = S.data.publicView || {}; const me = S.data.view; const ph = pv.phase || "setup";
@@ -505,6 +521,7 @@ function PlayScreen() {
       {me.chat && <Chat />}
       <Secrets />
       <Players pv={pv} />
+      <Possible pv={pv} />
       <Leave />
     </>
   );

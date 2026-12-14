@@ -5,6 +5,8 @@ import { recordPlayed, playedHistory, rateGame, recordResult } from "./history";
 import type { Game, NightStep } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, type View } from "./store";
 import { Sound } from "./sound";
+import { Voice } from "./voice";
+import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
 import { Cloud } from "./cloud";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -148,6 +150,49 @@ export function twistApply(t: { add: string; remove: string; addName: string; re
   A.ui.twistIdx = 0; toast(`Swapped one ${t.removeName} for the ${t.addName}`);
 }
 export function recUse() { setupMut(s => { const n = A.ui.setupStep === 0 ? effN() : Math.max(5, s.players.length); s.setup.pool = E.recommend(n, s.setup.style, s.setup.seed, s, taste.history()).pool; s.setup.poolTouched = false; s.setup.dealt = false; }); toast("Recommended setup applied"); }
+/** Tap a role in a list, pick a replacement: one card out, one card in. A suggested list is adopted first. */
+export function swapRole(from: string, to: string, src: "rec" | "pool") {
+  const a = E.getRole(A.s, from), b = E.getRole(A.s, to); if (!a || !b) return;
+  setupMut(s => {
+    if (src === "rec") { const n = A.ui.setupStep === 0 ? effN() : Math.max(5, s.players.length); s.setup.pool = E.recommend(n, s.setup.style, s.setup.seed, s, taste.history()).pool; }
+    const p = s.setup.pool; if (!p[from]) return;
+    p[from]--; if (!p[from]) delete p[from]; p[to] = (p[to] || 0) + 1; s.setup.poolTouched = true; s.setup.dealt = false;
+  });
+  A.ui.sheet = null; Sound.tick(); toast(`Swapped one ${a.name} for the ${b.name}`); emit();
+}
+export function toggleShareRoles() { A.s.config.shareRoles = !A.s.config.shareRoles; save(); emit(); }
+export function printScript() {
+  const s = A.s; const steps = E.nightSteps(s);
+  printPage(`Night ${s.night} — the Game Master’s script`, [{ head: "Night falls", lines: [openLine(s)] }, ...steps.map(st => ({ head: st.type === "faction" ? (st.faction === "mafia" ? "Mafia" : "Vampires") : st.title, lines: [wakeLine(s, st), "(Wait for their choice.)", sleepLine(st)] })), { head: "Before dawn", lines: [CLOSE_LINE] }]);
+}
+export function setDecoys(n: number) { setupMut(s => { s.setup.decoys = n; }); }
+export function possibleText(): string {
+  const list = E.possibleRoles(A.s, A.s.setup.decoys || 0); const g = (t: (x: { team: string }) => boolean) => list.filter(t).map(x => x.name);
+  const town = g(x => x.team === "town"), mafia = g(x => x.team === "mafia"), other = g(x => x.team !== "town" && x.team !== "mafia");
+  return ["Roles that might be in play:", town.length ? `Town: ${town.join(", ")}` : "", mafia.length ? `Mafia: ${mafia.join(", ")}` : "", other.length ? `Others: ${other.join(", ")}` : ""].filter(Boolean).join("\n");
+}
+export async function sharePossible() {
+  const text = possibleText();
+  try { if (navigator.share) { await navigator.share({ title: "Roles that might be in play", text }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); toast("Copied — paste it into your group chat"); return; } catch { /* fall through */ }
+  openSheet("copytext", { title: "Roles that might be in play", text });
+}
+const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+/** A plain printable page: a title and a short list of lines in groups. */
+export function printPage(title: string, groups: { head: string; lines: string[] }[]) {
+  const w = window.open("", "_blank"); if (!w) { toast("Your browser blocked the print window. Allow pop-ups and try again."); return; }
+  w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    body{font:16px/1.45 Georgia,serif;color:#111;background:#fff;margin:32px;max-width:720px}h1{font-size:28px;margin:0 0 18px}h2{font:700 13px/1 system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin:22px 0 8px;border-bottom:1px solid #999;padding-bottom:6px}
+    ul{margin:0;padding-left:20px}li{margin:5px 0}.foot{margin-top:28px;font:12px system-ui,sans-serif;color:#444}</style></head><body>
+    <h1>${esc(title)}</h1>${groups.filter(g => g.lines.length).map(g => `<h2>${esc(g.head)}</h2><ul>${g.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("")}
+    <p class="foot">Omertà</p><script>setTimeout(function(){print()},250)<\/script></body></html>`);
+  w.document.close();
+}
+export function printPossible() {
+  const list = E.possibleRoles(A.s, A.s.setup.decoys || 0);
+  const g = (t: (x: { team: string }) => boolean) => list.filter(t).map(x => `${x.name} — ${x.short}`);
+  printPage("Roles that might be in play", [{ head: "Town", lines: g(x => x.team === "town") }, { head: "Mafia", lines: g(x => x.team === "mafia") }, { head: "Others", lines: g(x => x.team !== "town" && x.team !== "mafia") }]);
+}
 export function poolInc(id: string) { setupMut(s => { s.setup.pool[id] = (s.setup.pool[id] || 0) + 1; s.setup.poolTouched = true; s.setup.dealt = false; }); Sound.tick(); }
 export function poolDec(id: string) { setupMut(s => { s.setup.pool[id] = Math.max(0, (s.setup.pool[id] || 0) - 1); if (!s.setup.pool[id]) delete s.setup.pool[id]; s.setup.poolTouched = true; s.setup.dealt = false; }); Sound.tick(); }
 export function poolFill() { setupMut(s => { const d = s.players.length - roleCount(); if (d > 0) { s.setup.pool.villager = (s.setup.pool.villager || 0) + d; s.setup.poolTouched = true; s.setup.dealt = false; } }); }
@@ -203,7 +248,18 @@ export function toggleDrunk(pid: string) {
 }
 export function openReveal(ids: string[], after?: () => void) { A.ui.overlay = { type: "reveal", queue: ids, i: 0, stage: "pass", after }; A.ui.sheet = null; emit(); }
 export function revealAll() { if (!A.s.setup.dealt) { toast("Deal the roles first."); return; } openReveal(A.s.players.map(p => p.id), () => { A.s.setup.revealed = true; save(); emit(); }); }
-function nightFalls() { Sound.night(); A.ui.overlay = { type: "cine", kind: "night", n: A.s.night }; }
+function nightFalls() {
+  Sound.night(); A.ui.overlay = { type: "cine", kind: "night", n: A.s.night };
+  const first = E.nightSteps(A.s)[0]; narrate(`${openLine(A.s)} ${first ? wakeLine(A.s, first) : CLOSE_LINE}`);
+}
+/* ---------- the narrator ---------- */
+/** Read a line aloud when the narrator is on. */
+export function narrate(text: string) { if (A.prefs.voice) Voice.say(text); }
+export function speak(text: string) { Sound.unlock(); Voice.say(text); }
+export function voiceToggle() {
+  A.prefs.voice = !A.prefs.voice; savePrefs(); emit();
+  if (A.prefs.voice) Voice.say("The narrator is on."); else Voice.stop();
+}
 export function startGame() {
   if (!A.s.setup.dealt) { toast("Deal the roles first."); return; }
   if (!cmd("Start the game", s => E.startGame(s))) return;
@@ -232,9 +288,10 @@ export function stepState(st: NightStep): "" | "done" | "skip" { const s = A.s; 
 export function nightCurrent(): NightStep | undefined { return E.nightSteps(A.s)[A.ui.nightIdx]; }
 export function nightStep(i: number) { A.ui.nightIdx = Math.max(0, i); A.ui.draft = null; emit(); }
 function nightAdvance() {
-  const steps = E.nightSteps(A.s); let i = A.ui.nightIdx + 1;
+  const steps = E.nightSteps(A.s); const prev = steps[A.ui.nightIdx]; let i = A.ui.nightIdx + 1;
   while (i < steps.length && stepState(steps[i])) i++;
   A.ui.nightIdx = i; A.ui.draft = null; emit(); top0();
+  narrate(`${prev ? sleepLine(prev) + " " : ""}${steps[i] ? wakeLine(A.s, steps[i]) : CLOSE_LINE}`);
 }
 export function initDraft(st: NightStep) {
   const s = A.s; const ex = s.actions.find(a => a.key === st.key);
@@ -325,6 +382,7 @@ export function startDay() {
   const N = A.s.night; const fmt = A.ui.annFormat || defaultFormat();
   if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom: A.ui.annCustom }; })) return;
   A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom: A.ui.annCustom }; top0(); emit();
+  narrate(dawnLine(A.s, N, fmt, A.ui.annCustom));
 }
 
 /* ---------- day ---------- */
@@ -352,6 +410,9 @@ function executionScene(targetId: string) {
   A.ui.overlay = { type: "execution", name: E.pname(s, targetId), spared: !!(r && r.spared), role: d ? d.publicRole : null, hidden: !!(d && s.config.revealOnDeath && d.cleaned), cause: r && r.spared ? null : "executed by the town",
     // an executed Jester wins and the game is already over: after the execution comes the end
     after: s.phase === "ended" ? () => { winScene(); emit(); } : undefined };
+  const ov = A.ui.overlay!; const nm = ov.name as string;
+  narrate(ov.spared ? `The town has decided. ${nm} was voted out — but survives. They are the Prince.`
+    : `The town has decided. ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
 }
 /* ---------- vote drama: the ballots one by one, then the accused's last words ---------- */
 /** Before an execution: a countdown for the accused to speak, on this phone and every player's phone. */
