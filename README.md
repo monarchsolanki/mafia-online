@@ -115,8 +115,12 @@ says what to fix — no need to read Vercel logs. Nothing secret is ever shown.
    night results (hold to read). Executions play on every phone too.
 7. **Vote:** tap **Let phones vote** on the Day screen, or skip the tally and simply tap the player the table chose.
 8. **Game over:** every phone shows the winners and every role.
+9. **TV screen (optional):** in the room panel tap **TV screen** and open the link on a TV, laptop or projector. It
+   shows how to join, the night, the morning news, the vote and the winner — only what every phone already sees.
 
-Someone tapped the wrong name? In the room panel tap **Reset** next to that name; their phone goes back to the
+Every phone gets a **4-digit rejoin PIN** when it joins. Battery died or switched phones? Open the link on any phone,
+tap your name and enter the PIN; the old phone is signed out. Five wrong PINs lock the seat. Someone tapped the
+wrong name, or forgot their PIN? In the room panel tap **Reset** next to that name; their phone goes back to the
 join screen. Closing the room never affects the game itself.
 
 ## Host accounts

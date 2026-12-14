@@ -147,6 +147,12 @@ export const Online = {
   pushT: null as ReturnType<typeof setTimeout> | null, pollT: null as ReturnType<typeof setInterval> | null,
   lastSent: "", applied: {} as Record<string, string>, err: "", busy: false, checking: false, started: false,
   link() { return `${location.origin}/play?room=${this.room!.code}`; },
+  /** The TV screen's link. The key comes from the server (derived from this room's host secret) and is kept with the room. */
+  async stageLink(): Promise<string> {
+    const r = this.room as { code: string; hostSecret: string; stageKey?: string } | null; if (!r) throw new Error("Open an online room first.");
+    if (!r.stageKey) { const j = await this.api("stageLink", { code: r.code, hostSecret: r.hostSecret }); r.stageKey = j.key; LS.set(OKEY, r); }
+    return `${location.origin}/stage?room=${r.code}&key=${r.stageKey}`;
+  },
   async api(action: string, body?: Record<string, unknown>) {
     let r: Response;
     try { r = await fetch("/api/room?action=" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body || {})) }); }

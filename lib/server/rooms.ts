@@ -23,6 +23,23 @@ const size = (o: unknown) => Buffer.byteLength(JSON.stringify(o || {}));
 const CHAT_MAX = 280, CHAT_PAGE = 80;
 const isOk = (list: any, id: unknown) => Array.isArray(list) && list.some((t: any) => t && t.id === id && t.ok);
 
+/* A claimed seat stores "<sha of the phone's token>:<sha of its rejoin PIN>:<wrong PINs so far>" in token_hash,
+   so a player can move to another phone with their PIN — no extra columns. Seats claimed before PINs hold the bare sha. */
+const PIN_TRIES = 5;
+const pinHash = (code: string, seatId: string, pin: string) => sha(`pin|${code}|${seatId}|${pin}`);
+const newPin = () => String(crypto.randomInt(0, 10000)).padStart(4, "0");
+function parseSeat(stored: unknown): { tok: string; pin: string; fails: number } {
+  const [tok = "", pin = "", fails = "0"] = String(stored || "").split(":");
+  return { tok, pin, fails: Number(fails) || 0 };
+}
+const packSeat = (tok: string, pin: string, fails: number) => `${tok}:${pin}:${fails}`;
+/** The stage screen's key: derived from the host's secret hash, so only the host can hand it out, and it needs no storage. */
+const stageKey = (hostHash: string) => sha(`stage|${hostHash}`).slice(0, 24);
+function sameText(a: unknown, b: unknown): boolean {
+  const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
 /** Checks a night choice from a phone against the options the Game Master's phone computed for that player.
  *  Returns what to store, or fails. The Game Master's phone checks it again against the rules engine. */
 function checkNightChoice(view: any, b: any): { step_key: string; ab: string | null; targets: string[]; opts: Record<string, unknown> } {
@@ -61,7 +78,7 @@ async function playerSeat(store: Store, code: string, seatId: unknown, token: un
   if (!validId(seatId)) fail(400, "Bad seat.");
   const seat = await store.getSeat(code, seatId as string);
   if (!seat) fail(404, "seat-gone");
-  if (!sameHash(token, seat!.token_hash)) fail(403, "seat-reset");
+  if (!sameHash(token, parseSeat(seat!.token_hash).tok)) fail(403, "seat-reset");
   return seat!;
 }
 
@@ -135,7 +152,7 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       const room = await store.getRoom(code);
       if (!room) fail(404, "No room with that code. Check it with the Game Master.");
       const seats = await store.listSeats(code);
-      return { code, phase: (room!.public_view && room!.public_view.phase) || "setup", seats: seats.map(s => ({ id: s.seat_id, name: s.name, claimed: !!s.token_hash })) };
+      return { code, phase: (room!.public_view && room!.public_view.phase) || "setup", seats: seats.map(s => ({ id: s.seat_id, name: s.name, claimed: !!s.token_hash, pin: !!parseSeat(s.token_hash).pin })) };
     }
     case "claim": {
       if (!isPost) fail(405, "Use POST.");
@@ -143,9 +160,45 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!validId(b.seatId)) fail(400, "Bad seat.");
       const seat = await store.getSeat(code, b.seatId);
       if (!seat) fail(404, "That name is no longer in the game.");
-      const token = newSecret();
-      if (!(await store.claimSeat(code, b.seatId, sha(token)))) fail(409, `Someone has already joined as ${seat!.name}. Ask the Game Master to reset that seat if it wasn't you.`);
-      return { token, name: seat!.name };
+      const token = newSecret(), pin = newPin();
+      if (!(await store.claimSeat(code, b.seatId, packSeat(sha(token), pinHash(code, b.seatId, pin), 0)))) fail(409, `Someone has already joined as ${seat!.name}. If it was you on another phone, use your PIN. If not, ask the Game Master to reset that seat.`);
+      return { token, name: seat!.name, pin };
+    }
+    case "rejoin": {
+      // Move a seat to this phone with its PIN. The old phone's token stops working. Five wrong PINs lock the seat until the Game Master resets it.
+      if (!isPost) fail(405, "Use POST.");
+      const code = cleanCode(b.code);
+      if (!validId(b.seatId)) fail(400, "Bad seat.");
+      const pin = String(b.pin || "");
+      if (!/^\d{4}$/.test(pin)) fail(400, "The PIN is 4 digits.");
+      const seat = await store.getSeat(code, b.seatId);
+      if (!seat) fail(404, "That name is no longer in the game.");
+      if (!seat!.token_hash) fail(409, "Nobody has joined with this name yet — join it normally.");
+      const cur = parseSeat(seat!.token_hash);
+      if (!cur.pin) fail(409, "This seat has no PIN. Ask the Game Master to reset it, then join again.");
+      if (cur.fails >= PIN_TRIES) fail(423, "Too many wrong PINs. Ask the Game Master to reset this seat.");
+      if (sameText(pinHash(code, b.seatId, pin), cur.pin)) {
+        const token = newSecret();
+        if (!(await store.swapSeatToken(code, b.seatId, seat!.token_hash, packSeat(sha(token), cur.pin, 0)))) fail(409, "Try again in a moment.");
+        return { token, name: seat!.name, pin };
+      }
+      const fails = cur.fails + 1;
+      if (!(await store.swapSeatToken(code, b.seatId, seat!.token_hash, packSeat(cur.tok, cur.pin, fails)))) fail(409, "Try again in a moment.");
+      return fail(403, fails >= PIN_TRIES ? "Wrong PIN. This seat is now locked — ask the Game Master to reset it." : `Wrong PIN. ${PIN_TRIES - fails} ${PIN_TRIES - fails === 1 ? "try" : "tries"} left.`);
+    }
+    case "stageLink": {
+      if (!isPost) fail(405, "Use POST.");
+      const room = await hostRoom(store, b);
+      return { key: stageKey(room.host_hash) };
+    }
+    case "stage": {
+      // The TV screen: only what every phone already sees (the public view and who has joined), for whoever holds the host's stage key.
+      const code = cleanCode(q.code);
+      const room = await store.getRoom(code);
+      if (!room) fail(404, "room-gone");
+      if (!sameText(q.key, stageKey(room!.host_hash))) fail(403, "This screen link is not valid for this room. Open a fresh one from the Game Master's phone.");
+      const seats = await store.listSeats(code);
+      return { code, version: room!.version, publicView: room!.public_view || {}, seats: seats.map(s => ({ id: s.seat_id, name: s.name, joined: !!s.token_hash })), now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null };
     }
     case "view": {
       const code = cleanCode(q.code);

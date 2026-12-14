@@ -78,6 +78,8 @@ export interface Store {
   upsertSeats(code: string, rows: Row[]): Promise<void>;
   deleteSeatsExcept(code: string, keep: string[]): Promise<void>;
   claimSeat(code: string, id: string, tokenHash: string): Promise<boolean>;
+  /** Replace a seat's token hash only if it still holds `from` — so two requests can never both act on the same state. */
+  swapSeatToken(code: string, id: string, from: string, to: string): Promise<boolean>;
   patchSeat(code: string, id: string, patch: Row): Promise<void>;
   listVotes(code: string, key: string): Promise<Row[]>;
   getVote(code: string, id: string, key: string): Promise<Row | null>;
@@ -150,6 +152,10 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       const rows = await req("PATCH", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(id)}&token_hash=is.null`, { token_hash: tokenHash, claimed_at: new Date().toISOString() }, "return=representation");
       return Array.isArray(rows) && rows.length === 1;
     },
+    async swapSeatToken(code, id, from, to) {
+      const rows = await req("PATCH", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(id)}&token_hash=eq.${q(from)}`, { token_hash: to }, "return=representation");
+      return Array.isArray(rows) && rows.length === 1;
+    },
     async patchSeat(code, id, patch) { await req("PATCH", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(id)}`, patch, "return=minimal"); },
     async listVotes(code, key) { return req("GET", `votes?room_code=eq.${q(code)}&vote_key=eq.${q(key)}&select=seat_id,target,updated_at`); },
     async getVote(code, id, key) { return first(await req("GET", `votes?room_code=eq.${q(code)}&seat_id=eq.${q(id)}&vote_key=eq.${q(key)}&select=target`)); },
@@ -212,6 +218,7 @@ export function memoryStore(): Store {
     async upsertSeats(code, rows) { const m = seatsOf(code); for (const r of rows) { const cur = m.get(r.seat_id) || { seat_id: r.seat_id, token_hash: null, claimed_at: null, seen_at: null }; Object.assign(cur, clone({ ord: r.ord, name: r.name, view: r.view })); m.set(r.seat_id, cur); } },
     async deleteSeatsExcept(code, keep) { const m = seatsOf(code); for (const id of [...m.keys()]) if (!keep.includes(id)) m.delete(id); },
     async claimSeat(code, id, tokenHash) { const s = seatsOf(code).get(id); if (!s || s.token_hash) return false; s.token_hash = tokenHash; s.claimed_at = now(); return true; },
+    async swapSeatToken(code, id, from, to) { const s = seatsOf(code).get(id); if (!s || s.token_hash !== from) return false; s.token_hash = to; return true; },
     async patchSeat(code, id, patch) { const s = seatsOf(code).get(id); if (s) Object.assign(s, clone(patch)); },
     async listVotes(code, key) { return [...votesOf(code).values()].filter(v => v.vote_key === key).map(v => clone({ seat_id: v.seat_id, target: v.target, updated_at: v.updated_at })); },
     async getVote(code, id, key) { const v = votesOf(code).get(id + "|" + key); return v ? { target: v.target } : null; },

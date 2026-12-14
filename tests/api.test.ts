@@ -118,6 +118,77 @@ function roomSuite(label: string, makeStore: () => Store) {
     await expectErr(call("GET", { action: "seats", code }), 404);
   });
 
+  test(`${label}: rooms — a PIN moves a seat to another phone; five wrong PINs lock it`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }];
+    await call("POST", { action: "sync" }, { code, hostSecret, version: 1, seats, views: { p1: { card: { roleName: "Doctor" } }, p2: {} }, publicView: { phase: "setup" } });
+    const c1 = await call("POST", { action: "claim" }, { code, seatId: "p1" });
+    expect(c1.pin).toMatch(/^\d{4}$/);
+    const listed = (await call("GET", { action: "seats", code })).seats;
+    expect(listed.find((x: any) => x.id === "p1")).toMatchObject({ claimed: true, pin: true });
+    expect(listed.find((x: any) => x.id === "p2")).toMatchObject({ claimed: false, pin: false });
+    expect(JSON.stringify(listed)).not.toContain(c1.pin);
+    // the right PIN: a new token for the new phone, and the old phone is out
+    await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: "12" }), 400);
+    await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p2", pin: "1234" }), 409); // nobody has joined as Rahul
+    const r1 = await call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c1.pin });
+    expect(r1.token).toBeTruthy(); expect(r1.token).not.toBe(c1.token); expect(r1.name).toBe("Priya");
+    expect((await call("GET", { action: "view", code, seat: "p1", token: r1.token })).view.card.roleName).toBe("Doctor");
+    await expectErr(call("GET", { action: "view", code, seat: "p1", token: c1.token }), 403);
+    // wrong PINs count down, a right one resets the count, five in a row lock the seat (even against the right PIN)
+    const wrong = c1.pin === "0000" ? "1111" : "0000";
+    const e1 = await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: wrong }), 403);
+    expect(e1.message).toMatch(/4 tries left/);
+    const r2 = await call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c1.pin });
+    for (let i = 0; i < 4; i++) await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: wrong }), 403);
+    const e5 = await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: wrong }), 403);
+    expect(e5.message).toMatch(/locked/);
+    await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c1.pin }), 423);
+    expect((await call("GET", { action: "view", code, seat: "p1", token: r2.token })).name).toBe("Priya"); // the phone in hand keeps playing
+    // the Game Master's reset clears the PIN and the lock
+    await call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" });
+    const c2 = await call("POST", { action: "claim" }, { code, seatId: "p1" });
+    expect((await call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c2.pin })).token).toBeTruthy();
+  });
+
+  test(`${label}: rooms — parallel wrong PINs never get past the lock`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    await call("POST", { action: "sync" }, { code, hostSecret, version: 1, seats: [{ id: "p1", name: "Priya" }], views: {}, publicView: { phase: "setup" } });
+    const c1 = await call("POST", { action: "claim" }, { code, seatId: "p1" });
+    const guesses = Array.from({ length: 40 }, (_, i) => String(i).padStart(4, "0")).filter(g => g !== c1.pin);
+    // 8 rounds of 39 guesses at once: only one guess per round can be judged (the rest lose the swap and learn nothing)
+    const statuses: number[] = [];
+    for (let round = 0; round < 8; round++) for (const r of await Promise.allSettled(guesses.map(pin => call("POST", { action: "rejoin" }, { code, seatId: "p1", pin })))) statuses.push(r.status === "rejected" ? (r.reason as any).status : 200);
+    expect(statuses.filter(x => x === 403)).toHaveLength(5); // judged and wrong — exactly five, then the lock
+    expect(statuses.filter(x => x === 200)).toHaveLength(0);
+    expect(new Set(statuses)).toEqual(new Set([403, 409, 423]));
+    expect(Number(String((await store.getSeat(code, "p1"))!.token_hash).split(":")[2])).toBe(5);
+    await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c1.pin }), 423);
+  });
+
+  test(`${label}: rooms — the stage screen sees only the public view, with the host's key`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    await call("POST", { action: "sync" }, { code, hostSecret, version: 9, seats: [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }], views: { p1: { card: { roleName: "Godfather" } } }, publicView: { phase: "night", night: 2 } });
+    await call("POST", { action: "claim" }, { code, seatId: "p1" });
+    await expectErr(call("POST", { action: "stageLink" }, { code, hostSecret: "wrong" }), 403);
+    const { key } = await call("POST", { action: "stageLink" }, { code, hostSecret });
+    expect(key).toMatch(/^[0-9a-f]{24}$/);
+    expect((await call("POST", { action: "stageLink" }, { code, hostSecret })).key).toBe(key); // stable for the room
+    await expectErr(call("GET", { action: "stage", code }), 403);
+    await expectErr(call("GET", { action: "stage", code, key: key.replace(/.$/, (c: string) => (c === "0" ? "1" : "0")) }), 403);
+    const st = await call("GET", { action: "stage", code: code.toLowerCase(), key });
+    expect(st.publicView).toEqual({ phase: "night", night: 2 });
+    expect(st.seats).toEqual([{ id: "p1", name: "Priya", joined: true }, { id: "p2", name: "Rahul", joined: false }]);
+    expect(JSON.stringify(st)).not.toMatch(/Godfather|token|hash/);
+    await expectErr(call("GET", { action: "stage", code: "ZZZZZ", key }), 404);
+  });
+
   test(`${label}: rooms — night choices from phones and the faction chat`, async () => {
     const store = makeStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});

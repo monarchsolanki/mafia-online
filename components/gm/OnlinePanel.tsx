@@ -74,7 +74,10 @@ export function OnlinePanel() {
           <div className="small muted">Room code</div>
           <div className="display num" style={{ letterSpacing: "0.08em", fontSize: "2.4rem" }}>{O.room.code}</div>
           <div className="tiny muted" style={{ wordBreak: "break-all", marginTop: 4 }}>{link}</div>
-          <button className="btn sm" style={{ marginTop: 10 }} onClick={() => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast("Link copied"), () => act.openSheet("copytext", { title: "Join link", text: link })); }}><Icon name="copy" size="sm" />Copy link</button>
+          <div className="row" style={{ marginTop: 10, gap: 8 }}>
+            <button className="btn sm" onClick={() => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast("Link copied"), () => act.openSheet("copytext", { title: "Join link", text: link })); }}><Icon name="copy" size="sm" />Copy link</button>
+            <button className="btn sm" onClick={() => act.openSheet("stage")}><Icon name="eye" size="sm" />TV screen</button>
+          </div>
         </div>
       </div>
       <div className="list" style={{ marginTop: 12 }}>
@@ -83,7 +86,7 @@ export function OnlinePanel() {
             <div className="li" key={p.id} style={{ minHeight: 48, padding: "6px 0" }}>
               <span className="dot" style={{ ["--c" as string]: st.claimed ? "var(--team-town)" : "color-mix(in oklab, var(--ink) 25%, transparent)" }} />
               <span className="grow"><b>{p.name}</b><span>{st.claimed ? (st.seen ? "Joined · has looked at their role" : "Joined") : "Not joined yet"}</span></span>
-              {st.claimed && <button className="btn xs" onClick={() => confirmSheet({ title: `Reset ${p.name}’s phone?`, body: "Whoever joined as this player is disconnected, and the name can be claimed again. Use this if the wrong person tapped the name or a phone changed.", ok: "Reset seat", danger: true, onOk: () => O.resetSeat(p.id) })}>Reset</button>}
+              {st.claimed && <button className="btn xs" onClick={() => confirmSheet({ title: `Reset ${p.name}’s phone?`, body: "Whoever joined as this player is disconnected, and the name can be claimed again. Use this if the wrong person tapped the name, or a player lost their phone and their PIN.", ok: "Reset seat", danger: true, onOk: () => O.resetSeat(p.id) })}>Reset</button>}
             </div>
           ); })}
         {!A.s.players.length && <p className="small muted" style={{ padding: "10px 0" }}>Add players and they appear here to be claimed.</p>}

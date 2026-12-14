@@ -171,6 +171,31 @@ function SwapSheet({ id, src }: { id: string; src: "rec" | "pool" }) {
     </>
   );
 }
+/** The link for a TV, laptop or projector: the public side of the game, big enough to read across the room. */
+function StageSheet() {
+  const [link, setLink] = useState(""); const [err, setErr] = useState("");
+  useEffect(() => { let live = true; Online.stageLink().then(l => { if (live) setLink(l); }, e => { if (live) setErr(e.message); }); return () => { live = false; }; }, []);
+  const copy = () => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast("Link copied"), () => act.openSheet("copytext", { title: "TV screen link", text: link })); };
+  return (
+    <>
+      <Head title="TV screen" icon="eye" />
+      <p className="muted">Open this link on a TV, laptop or projector everyone can see. It shows how to join, the night, the morning news, the vote and the winner — never a role that isn’t already public.</p>
+      {err ? <p className="note warn" style={{ marginTop: 14 }}><Icon name="alert" size="sm" /><span>{err}</span></p> : !link ? <p className="small muted" style={{ marginTop: 14 }}>Getting the link…</p> : <>
+        <div className="row nowrap" style={{ marginTop: 16, gap: 16, alignItems: "flex-start" }}>
+          <Qr text={link} />
+          <div style={{ minWidth: 0 }}>
+            <p className="tiny muted" style={{ wordBreak: "break-all" }}>{link}</p>
+            <div className="row" style={{ marginTop: 10, gap: 8 }}>
+              <button className="btn sm primary" onClick={() => window.open(link, "_blank", "noopener")}><Icon name="forward" size="sm" />Open</button>
+              <button className="btn sm" onClick={copy}><Icon name="copy" size="sm" />Copy link</button>
+            </div>
+          </div>
+        </div>
+        <p className="tiny muted" style={{ marginTop: 14 }}>Treat the link like the room code: anyone with it can watch the table’s screen. It stops working when you close the room.</p>
+      </>}
+    </>
+  );
+}
 function PlayerSheet({ id }: { id: string }) {
   const s = A.s; const p = E.getP(s, id); if (!p) return null;
   const r = p.roleId ? role(p.roleId) : null; const death = s.deaths.slice().reverse().find(d => d.id === p.id);
@@ -501,6 +526,7 @@ export function SheetHost() {
       case "script": return <ScriptSheet />;
       case "possible": return <PossibleSheet />;
       case "swap": return <SwapSheet id={sh.id} src={sh.src} />;
+      case "stage": return <StageSheet />;
       case "stats": return <GroupStatsSheet />;
       case "import-setup": return <ImportSetup sh={sh.data} />;
       case "chatlog": return <><Head title="Faction chat" icon="mask" /><ChatLog /></>;

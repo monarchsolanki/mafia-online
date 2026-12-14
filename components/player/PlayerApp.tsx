@@ -22,7 +22,7 @@ const LS = {
 const cleanCode = (c: string) => String(c || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
-type Me = { code: string; seat: string; token: string; name: string };
+type Me = { code: string; seat: string; token: string; name: string; pin?: string };
 type Scene = { kind: "announce" | "votes" | "execution" | "win"; key: string };
 const S = {
   v: 0, cfg: null as any, me: null as Me | null, data: null as any, stage: "loading" as "loading" | "join" | "pick" | "play",
@@ -68,10 +68,20 @@ async function claim(seat: { id: string; name: string }) {
   S.busy = true; emit();
   try {
     const j = await api("claim", { method: "POST", body: { code: S.code, seatId: seat.id } });
-    S.me = { code: S.code, seat: seat.id, token: j.token, name: j.name }; LS.set(PKEY, S.me); haptic(50);
-    S.stage = "play"; S.pending = null; try { history.replaceState(history.state, "", "/play?room=" + S.code); } catch { /* blocked */ }
-    await load(); connect(); ping("player");
+    await seated(seat.id, j);
   } catch (e: any) { S.err = e.message; S.pending = null; await findRoom(S.code); }
+  S.busy = false; emit();
+}
+async function seated(seatId: string, j: { token: string; name: string; pin?: string }) {
+  S.me = { code: S.code, seat: seatId, token: j.token, name: j.name, pin: j.pin }; LS.set(PKEY, S.me); haptic(50);
+  S.stage = "play"; S.pending = null; try { history.replaceState(history.state, "", "/play?room=" + S.code); } catch { /* blocked */ }
+  await load(); connect(); ping("player");
+}
+/** Take a seat that was joined on another phone, with the 4-digit PIN that phone showed. */
+async function rejoin(seat: { id: string; name: string }, pin: string) {
+  S.busy = true; S.err = ""; emit();
+  try { const j = await api("rejoin", { method: "POST", body: { code: S.code, seatId: seat.id, pin } }); await seated(seat.id, j); toast(`Welcome back, ${j.name}.`); }
+  catch (e: any) { if (e.status === 404 || e.status === 409) { S.pending = null; await findRoom(S.code); } S.err = e.message; } // 409: the seat changed (reset, or free now) — show the fresh list
   S.busy = false; emit();
 }
 function seenScenes(): string[] { return LS.get<string[]>(SCENEKEY, []); }
@@ -113,7 +123,7 @@ async function load(markSeen?: boolean) {
     if (!S.scene) { const sc = nextScene(j); if (sc) { S.scene = sc; S.reveal = null; haptic(sc.kind === "win" ? [50, 30, 50, 30, 50] : [30, 40, 30]); } }
     emit();
   } catch (e: any) {
-    if (e.status === 404 || e.status === 403) return leave(e.message === "seat-reset" ? "The Game Master reset your seat. Join again." : "That game has ended or your seat was removed. Join again.");
+    if (e.status === 404 || e.status === 403) return leave(e.message === "seat-reset" ? "Your seat was opened on another phone, or the Game Master reset it. Join again — use your PIN if it asks." : "That game has ended or your seat was removed. Join again.");
     S.err = "Reconnecting…"; emit();
   }
 }
@@ -196,7 +206,28 @@ function JoinScreen() {
     </>
   );
 }
+function PinEntry({ seat }: { seat: { id: string; name: string } }) {
+  const [pin, setPin] = useState("");
+  const ok = /^\d{4}$/.test(pin);
+  return (
+    <section style={{ marginTop: "10vh" }}>
+      <h1 className="display">Welcome back, {seat.name}?</h1>
+      <p className="lead" style={{ marginTop: 12 }}>Someone already joined with this name. If it was you on another phone, enter the 4-digit PIN it showed you.</p>
+      <form style={{ marginTop: 24 }} onSubmit={e => { e.preventDefault(); if (ok) rejoin(seat, pin); }}>
+        <input className="input code-input" style={{ textAlign: "center", fontSize: "1.9rem", minHeight: 68, letterSpacing: "0.4em" }} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" placeholder="PIN" aria-label="Your 4-digit PIN" maxLength={4} autoFocus />
+        <Err />
+        <div className="stack" style={{ marginTop: 14 }}>
+          <button className="btn block primary" type="submit" disabled={S.busy || !ok}><Icon name="check" />{S.busy ? "Checking…" : "Rejoin"}</button>
+          <button className="btn block ghost" type="button" onClick={() => { S.pending = null; S.err = ""; emit(); }}>That’s not me</button>
+        </div>
+      </form>
+      <p className="small muted" style={{ marginTop: 18 }}>No PIN? Ask the Game Master to reset this seat, then join again.</p>
+    </section>
+  );
+}
 function PickScreen() {
+  if (S.pending && S.pending.claimed) return <PinEntry seat={S.pending} />;
   if (S.pending) return (
     <section style={{ marginTop: "12vh" }}>
       <h1 className="display">Are you {S.pending.name}?</h1>
@@ -216,8 +247,8 @@ function PickScreen() {
       </section>
       <Err />
       {seats.length ? <div className="targets" style={{ marginTop: 22 }}>{seats.map(s => (
-        <button key={s.id} className="tgt" disabled={s.claimed} onClick={() => { S.pending = s; S.err = ""; emit(); }}>
-          <span className="nm">{s.name}{s.claimed && <span className="why">Already joined</span>}</span>
+        <button key={s.id} className="tgt" disabled={s.claimed && !s.pin} onClick={() => { S.pending = s; S.err = ""; emit(); }}>
+          <span className="nm">{s.name}{s.claimed && <span className="why">{s.pin ? "Joined · rejoin with PIN" : "Already joined"}</span>}</span>
         </button>))}</div>
         : <p className="muted" style={{ marginTop: 22 }}>The Game Master hasn’t added players yet. Refresh in a moment.</p>}
       <div className="row" style={{ marginTop: 18 }}>
@@ -506,6 +537,7 @@ function PlayScreen() {
       {ph === "setup" && (me.card
         ? <section style={{ marginTop: "8vh" }}><h1 className="mega phase-title">Your role is ready.</h1><p className="lead" style={{ marginTop: 14 }}>Shield your screen, then hold the button below. Tell no one.</p></section>
         : <section style={{ marginTop: "8vh" }}><h1 className="mega phase-title">You’re in, {me.name}.</h1><p className="lead" style={{ marginTop: 14 }}>Waiting for the Game Master to deal the roles. Keep this page open.</p></section>)}
+      {ph === "setup" && <PinCard big />}
       {ph === "night" && <section style={{ marginTop: "4vh" }}>
         <h1 className="mega phase-title">Night {pv.night}.</h1>
         <p className="lead" style={{ marginTop: 14 }}>{night ? "Your move. Keep the screen to yourself." : "Close your eyes and put your phone face down. The Game Master will wake you if your role acts."}</p>
@@ -522,15 +554,26 @@ function PlayScreen() {
       <Secrets />
       <Players pv={pv} />
       <Possible pv={pv} />
+      {ph !== "setup" && <PinCard />}
       <Leave />
     </>
+  );
+}
+/** The PIN that moves this seat to another phone. Shown big while waiting for the deal, small during play. */
+function PinCard({ big }: { big?: boolean }) {
+  const pin = S.me && S.me.pin; if (!pin) return null;
+  return (
+    <section className={big ? "section well" : "section"}>
+      <div className="spread"><h2 className={big ? "subtitle" : "label"}>Your rejoin PIN</h2><b className="num" style={{ fontSize: big ? "2rem" : "1.25rem", letterSpacing: "0.18em" }}>{pin}</b></div>
+      <p className="small muted" style={{ marginTop: 6 }}>Battery died or switched phones? Open the game link on any phone, tap your name and enter this PIN.</p>
+    </section>
   );
 }
 function Leave() {
   if (S.leaving) return (
     <section className="section well">
       <h2 className="subtitle">Leave this game on this phone?</h2>
-      <p className="small muted" style={{ marginTop: 6 }}>You can only rejoin as {S.me!.name} if the Game Master resets your seat.</p>
+      <p className="small muted" style={{ marginTop: 6 }}>{S.me!.pin ? <>You can come back as {S.me!.name} on any phone with your PIN <b className="num" style={{ color: "var(--ink)" }}>{S.me!.pin}</b>.</> : <>You can only rejoin as {S.me!.name} if the Game Master resets your seat.</>}</p>
       <div className="row" style={{ marginTop: 12 }}><button className="btn sm danger" onClick={() => leave("")}>Leave</button><button className="btn sm ghost" onClick={() => { S.leaving = false; emit(); }}>Stay</button></div>
     </section>
   );

@@ -1,7 +1,7 @@
 // Omertà service worker. The app opens offline once visited; live game data (/api, Supabase) is never cached.
 // Bump VERSION when the caching rules change. Built files under /_next/static have content hashes, so they can
 // be kept for good; pages are fetched fresh first and only fall back to the cache when offline.
-const VERSION = 'omerta-next-v8';
+const VERSION = 'omerta-next-v9';
 const SHELL = ['/', '/play', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -15,6 +15,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;                       // Supabase, live updates and anything else go straight to the network
   if (url.pathname.startsWith('/api/')) return;                      // game data and accounts are never cached
+  if (url.pathname.startsWith('/stage')) return;                     // the TV screen is live-only: never cached, and never stored as the home page
   if (req.mode === 'navigate') {
     const key = url.pathname.startsWith('/play') ? '/play' : '/';
     e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); } return res; })
