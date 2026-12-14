@@ -12,11 +12,13 @@ export function fxChips(p: Player): { t: string; tone?: "blood" | "solid" | "mut
   if (!p.alive) { const d = s.deaths.slice().reverse().find(x => x.id === p.id); c.push({ t: `Dead${d ? " · " + d.ph : ""}`, tone: "muted" }); }
   if (p.meta.drunk) c.push({ t: "Drunk", tone: "muted" }); // the Game Master's screens only
   if (p.fx.revealed) c.push({ t: "Revealed" });
+  if (p.fx.exposed) c.push({ t: "Exposed" });
+  if (p.meta.awake) c.push({ t: "Awake", tone: "blood" }); // a Sleeper who found the family: the Game Master's screens only
   if (p.fx.doused) c.push({ t: "Doused", tone: "blood" });
   if (p.fx.poison) c.push({ t: "Poisoned", tone: "blood" });
   if (p.fx.lover) c.push({ t: `♥ ${E.pname(s, p.fx.lover)}` });
   if (s.phase === "day" && p.fx.blackmailed === s.day) c.push({ t: "Can’t speak", tone: "blood" });
-  if (s.phase === "day" && p.fx.silenced === s.day) c.push({ t: "Can’t vote", tone: "blood" });
+  if (s.phase === "day" && E.isSilenced(s, p)) c.push({ t: "Can’t vote", tone: "blood" });
   if (p.fx.revived !== undefined && p.alive) c.push({ t: "Revived" });
   if (s.phase === "night") { const a = s.actions.find(x => x.actor === p.id && x.key === p.id); if (a && a.targets.length) c.push({ t: `→ ${a.targets.map(t => E.pname(s, t)).join(" & ")}`, tone: "solid" }); }
   const r = role(p.roleId);

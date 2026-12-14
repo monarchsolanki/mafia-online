@@ -14,7 +14,8 @@ import { PlayerTile, StatsStrip } from "./Players";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SCRIPT, SLOT_LABELS } from "@/lib/client/phrases";
-const LIVE_KINDS = ["checkSus", "seekMafia", "clue", "checkRole", "checkAlign", "checkGun", "medium"];
+const LIVE_KINDS = ["checkSus", "checkKiller", "seekMafia", "awaken", "clue", "checkRole", "checkAlign", "checkGun", "medium", "neighbours", "autopsy", "tip"];
+const NO_TARGET_LIVE = ["neighbours", "autopsy", "tip"]; // answers that need no target: shown as soon as the step opens
 
 function Hero({ big, line }: { big: string; line: string }) {
   return <section style={{ margin: "6px 0 26px" }}><h1 className="mega phase-title" key={big}>{big}</h1><p className="lead" style={{ marginTop: 14 }}>{line}</p></section>;
@@ -93,9 +94,13 @@ function LiveAnswer({ actorId, ab, d }: { actorId: string; ab: any; d: any }) {
   if (pv.blocked) return <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{actor.name} gets no answer tonight — {pv.blocked === "jailed" ? "they are in jail" : pv.blocked === "roleblocked" ? "they were roleblocked" : "their action is cancelled"}. Wake them anyway, but give no signal.</span></p>;
   const m = pv.messages[0]; if (!m) return null;
   const moved = pv.about && pv.pointed && pv.about !== pv.pointed ? <p className="note warn" style={{ marginTop: 10 }}><Icon name="swap" size="sm" /><span>A Transporter or Witch moved this check: the answer is about {E.pname(s, pv.about)}, but {actor.name} will think it is about {E.pname(s, pv.pointed)}. Give it anyway.</span></p> : null;
-  if (ab.kind === "checkSus" || ab.kind === "seekMafia") {
-    const up = /^Thumbs up/.test(m);
-    return <div className="well" style={{ marginTop: 16, textAlign: "center" }}><p className="small muted">Signal now</p><p className="display" style={{ fontSize: "2.2rem", marginTop: 6, color: up ? "var(--blood)" : "var(--ink)" }}>{up ? "Thumbs up" : ab.kind === "checkSus" ? "Thumbs down" : "No thumbs up"}</p><p className="small muted" style={{ marginTop: 6 }}>{m}</p>{moved}</div>;
+  if (["checkSus", "checkKiller", "seekMafia", "awaken"].includes(ab.kind)) {
+    const up = /^Thumbs up/.test(m) || / is one of the family/.test(m);
+    return <div className="well" style={{ marginTop: 16, textAlign: "center" }}><p className="small muted">Signal now</p><p className="display" style={{ fontSize: "2.2rem", marginTop: 6, color: up ? "var(--blood)" : "var(--ink)" }}>{up ? "Thumbs up" : ab.kind === "checkSus" || ab.kind === "checkKiller" ? "Thumbs down" : "No thumbs up"}</p><p className="small muted" style={{ marginTop: 6 }}>{m}</p>{moved}</div>;
+  }
+  if (ab.kind === "neighbours" && /^Of your/.test(m)) {
+    const n = /neither|not a killer/.test(m) ? 0 : /both/.test(m) ? 2 : 1;
+    return <div className="well" style={{ marginTop: 16, textAlign: "center" }}><p className="small muted">Signal now</p><p className="display" style={{ fontSize: "2.2rem", marginTop: 6 }}>{n === 0 ? "A closed fist" : n === 1 ? "One finger" : "Two fingers"}</p><p className="small muted" style={{ marginTop: 6 }}>{m}</p></div>;
   }
   return (
     <div className="well" style={{ marginTop: 16 }}>
@@ -215,7 +220,7 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
         else { body = <><h3 className="label" style={{ marginTop: 22, marginBottom: 10 }}>{t === "dead" || t === "deadTown" ? "Choose a dead player" : "Choose a target"}</h3><TargetGrid actorId={actor.id} abId={ab.id} d={d} /></>; can = !!d.targets[0]; okLabel = can ? `${ab.verb} ${E.pname(s, d.targets[0])}` : "Pick a target"; }
         return <>
           {body}
-          {LIVE_KINDS.includes(k) && d.targets[0] && <LiveAnswer actorId={actor.id} ab={ab} d={d} />}
+          {LIVE_KINDS.includes(k) && (d.targets[0] || NO_TARGET_LIVE.includes(k)) && <LiveAnswer actorId={actor.id} ab={ab} d={d} />}
           {k === "jail" && (() => { const ex = actor.uses.execute || 0; return <div className="toggle"><div className="grow"><b id="ex-l">Execute the prisoner</b><span>{ex ? ex + " left · Unstoppable" : "No executions left"}</span></div><button className="switch" role="switch" disabled={!ex} aria-checked={!!d.opts.execute} aria-labelledby="ex-l" onClick={() => act.draftOpt("execute")} /></div>; })()}
           {k === "hypnotize" && (() => { if (!d.opts.msg) d.opts.msg = E.HYPNO_MSGS[0]; return <label className="field" style={{ marginTop: 16 }}><span>Message to plant</span><select value={d.opts.msg} onChange={e => act.draftMsg(e.target.value)}>{E.HYPNO_MSGS.map(m => <option key={m}>{m}</option>)}</select></label>; })()}
           {k === "duel" && <><h3 className="label" style={{ marginTop: 20 }}>Who won the duel?</h3><p className="small muted" style={{ margin: "4px 0 10px" }}>A quick rock-paper-scissors between the Pirate and the target.</p><div className="seg" role="group" aria-label="Duel result"><button onClick={() => act.draftDuel(true)} aria-pressed={d.opts.won === true}>The Pirate won</button><button onClick={() => act.draftDuel(false)} aria-pressed={d.opts.won === false}>The target won</button></div></>}
@@ -379,6 +384,7 @@ function DayAbilities() {
   const s = A.s; const rows: React.ReactNode[] = [];
   for (const p of s.players.filter(x => x.alive)) {
     if (p.roleId === "mayor" && !p.fx.revealed) rows.push(<div className="li" key={p.id + "m"}><Icon name="crown" /><span className="grow"><b>{p.name} · Mayor</b><span>May reveal; their vote then counts as {E.mayorRuleText(s)}.</span></span><button className="btn sm" onClick={() => act.mayorReveal(p.id)}>Reveal</button></div>);
+    if (p.roleId === "accuser" && (p.uses.accuse || 0) > 0) { const st = E.accuseStatus(s, p); rows.push(<div className="li" key={p.id + "a"}><Icon name="gavel" /><span className="grow"><b>{p.name} · Accuser</b><span>May name one player’s exact role, once per game{st.ok ? "" : " · " + st.why}.</span></span><button className="btn sm" onClick={() => act.openSheet("accuse", { id: p.id })} disabled={!st.ok}>Accuse</button></div>); }
     if (["goodguesser", "evilguesser"].includes(p.roleId || "")) { const st = E.guessStatus(s, p); rows.push(<div className="li" key={p.id + "g"}><Icon name="dice" /><span className="grow"><b>{p.name} · {role(p.roleId).name}</b><span>{p.uses.guess || 0} shots left{st.ok ? "" : " · " + st.why}</span></span><button className="btn sm" onClick={() => act.openSheet("guess", { id: p.id })} disabled={!st.ok}>Guess</button></div>); }
   }
   if (!rows.length) return null;
@@ -387,7 +393,7 @@ function DayAbilities() {
 
 function Day() {
   const s = A.s;
-  const bm = s.players.filter(p => p.alive && p.fx.blackmailed === s.day), sl = s.players.filter(p => p.alive && p.fx.silenced === s.day);
+  const bm = s.players.filter(p => p.alive && p.fx.blackmailed === s.day), sl = s.players.filter(p => p.alive && E.isSilenced(s, p));
   const notes = s.publicNotes.filter(n => n.ph === "D" + s.day);
   return (<>
     {(bm.length || sl.length || notes.length) ? (
@@ -395,7 +401,7 @@ function Day() {
         <h2 className="label">Read out today</h2>
         <div className="stack" style={{ marginTop: 8 }}>
           {bm.map(p => <p key={p.id} className="note warn"><Icon name="envelope" size="sm" /><span><b>{p.name}</b> has been blackmailed and may not speak.</span></p>)}
-          {sl.map(p => <p key={p.id} className="note warn"><Icon name="mute" size="sm" /><span><b>{p.name}</b> has been silenced and may not vote.</span></p>)}
+          {sl.map(p => <p key={p.id} className="note warn"><Icon name="mute" size="sm" /><span><b>{p.name}</b> {p.fx.silenced === s.day ? "has been silenced and may not vote." : "accused the wrong role and may not vote today."}</span></p>)}
           {notes.map((n, i) => <p key={i} className="note"><Icon name="info" size="sm" /><span>{n.text}</span></p>)}
         </div>
       </section>) : null}

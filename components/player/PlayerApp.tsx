@@ -337,9 +337,10 @@ function Chat() {
 function Morning({ pv }: { pv: any }) {
   const a = pv.announce; const notes: string[] = ((a && a.notes) || []).concat((pv.notes || []).filter((t: string) => !(a && (a.notes || []).includes(t))));
   if (!a && !notes.length) return null;
+  const later = (pv.notes || []).some((t: string) => !(a && (a.notes || []).includes(t))); // something happened after dawn: a reveal, an accusation
   return (
     <section className="section">
-      <div className="section-head"><h2 className="title">This morning</h2>{a && <button className="btn xs ghost" onClick={() => { S.scene = { kind: "announce", key: "replay" }; emit(); }}><Icon name="play" size="sm" />Replay</button>}</div>
+      <div className="section-head"><h2 className="title">{later ? "Today" : "This morning"}</h2>{a && <button className="btn xs ghost" onClick={() => { S.scene = { kind: "announce", key: "replay" }; emit(); }}><Icon name="play" size="sm" />Replay</button>}</div>
       {a && (a.custom ? <p style={{ whiteSpace: "pre-wrap" }}>{a.custom}</p> : a.deaths.length ? <div className="list">{a.deaths.map((d: any, i: number) => (
         <div className="li" key={i}><span style={{ color: "var(--blood)" }}><Icon name="skull" /></span><span className="grow"><b>{d.name}</b><span>{[d.role ? `was the ${d.role}` : d.hidden ? "role unknown" : "", d.cause ? cap(d.cause) : ""].filter(Boolean).join(" · ") || "died in the night"}</span></span></div>))}</div>
         : <p className="muted">Nobody died last night.</p>)}
@@ -471,7 +472,7 @@ function Players({ pv }: { pv: any }) {
     <section className="section">
       <div className="section-head"><h2 className="title">Players</h2><span className="small muted">{alive.length} alive · {dead.length} out</span></div>
       <div className="row" style={{ gap: 6 }}>
-        {alive.map((p: any) => <span key={p.id} className="chip">{p.name}</span>)}
+        {alive.map((p: any) => <span key={p.id} className="chip">{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
         {dead.map((p: any) => <span key={p.id} className="chip muted" style={{ textDecoration: "line-through" }}>{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
       </div>
     </section>
@@ -497,7 +498,7 @@ function PlayScreen() {
       {ph === "day" && <>
         <section style={{ marginTop: "4vh" }}><h1 className="mega phase-title">Day {pv.day}.</h1></section>
         {me.today && me.today.mute && <p className="note warn" style={{ marginTop: 16 }}><Icon name="mute" size="sm" /><span><b>You’ve been blackmailed.</b> You may not speak today. You may still vote.</span></p>}
-        {me.today && me.today.noVote && <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span><b>You’ve been silenced.</b> You may not vote today.</span></p>}
+        {me.today && me.today.noVote && <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{me.today.why === "accused" ? <><b>Your accusation was wrong.</b> You may not vote today.</> : <><b>You’ve been silenced.</b> You may not vote today.</>}</span></p>}
         <Vote pv={pv} />
         <Morning pv={pv} />
       </>}

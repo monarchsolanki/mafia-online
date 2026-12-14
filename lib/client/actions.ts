@@ -271,7 +271,9 @@ export function nightSkip() {
   if (cmd(`Night ${A.s.night}: ${st.title} — no action`, s => { E.clearAction(s, st.key); nightUi().visited[st.key] = "skip"; })) nightAdvance();
 }
 export function showResult(pid: string) {
-  const d = A.ui.draft; if (!d || d.key !== pid || !d.targets[0]) return;
+  const d = A.ui.draft; if (!d || d.key !== pid) return;
+  const ab = E.nightAbilities(A.s, P(pid)).find(a => a.id === d.ab); // an answer that needs no target (the Tipster's) shows without one
+  if (!ab || (!d.targets[0] && E.KINDS[ab.kind].target !== "none")) return;
   let pv; try { pv = E.previewResult(A.s, { key: pid, actor: pid, ab: d.ab, targets: d.targets.slice(), opts: {} }); } catch { return; }
   if (!pv.messages[0]) return;
   A.ui.overlay = { type: "result", pid, text: pv.messages[0], roles: pv.roles, subject: pv.subject }; A.ui.sheet = null; Sound.tick(); emit();
@@ -338,6 +340,10 @@ export function mayorBonus(id: string) { cmd("Mayor vote bonus", s => E.mayorBon
 export function guessGo(gid: string, t: string, r: string) {
   if (!t || !r) return; let res: any = null; A.ui.sheet = null;
   if (cmd(`${E.pname(A.s, gid)} guessed`, s => { res = E.guess(s, gid, t, r); if (res.error) throw new Error(res.error); })) { Sound.kill(); toast(res.correct ? `Correct — ${E.pname(A.s, t)} is shot.` : "Wrong guess."); }
+}
+export function accuseGo(aid: string, t: string, r: string) {
+  if (!t || !r) return; let res: any = null; A.ui.sheet = null;
+  if (cmd(`${E.pname(A.s, aid)} accused`, s => { res = E.accuse(s, aid, t, r); if (res.error) throw new Error(res.error); })) toast(res.correct ? `Right — ${E.pname(A.s, t)} is exposed.` : `Wrong — ${E.pname(A.s, aid)} loses their vote today and tomorrow.`);
 }
 /** After an execution, the room watches it happen. */
 function executionScene(targetId: string) {
