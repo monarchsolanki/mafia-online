@@ -60,6 +60,7 @@ function dbError(status: number, text: string): HttpError {
   else if (code === "42P01" || code === "PGRST205" || (status === 404 && /relation|table/i.test(msg))) say = "The database tables are missing. In Supabase open SQL Editor, paste everything from supabase/schema.sql and run it.";
   else if (code === "42501" || status === 403) say = "Supabase denied access to the tables. Run supabase/schema.sql again (it grants the server key access) and make sure SUPABASE_SECRET_KEY is the secret key, not the publishable one.";
   else if (status === 540 || /paused/i.test(text)) say = "The Supabase project is paused. Open the Supabase dashboard and restore it, then try again.";
+  else if (status >= 520 && status <= 530) say = `Supabase cannot reach this project’s database (error ${status}). Open the project in the Supabase dashboard: if it is paused or restoring, restore it and wait a few minutes. If it looks healthy, it is a fault on Supabase’s side — try again later.`;
   else if (status >= 500) say = `Supabase is having trouble right now (error ${status}). Try again in a moment.`;
   else say = `Database error ${status}: ${String(msg || text).slice(0, 200)}`;
   return new HttpError(502, say, { dbStatus: status, dbCode: code });

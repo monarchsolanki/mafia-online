@@ -36,6 +36,7 @@ function fakePostgrest() {
       if (mode === "missing") return send(404, { code: "PGRST205", message: "Could not find the table 'public.rooms' in the schema cache" });
       if (mode === "badkey") return send(401, { message: "Invalid API key" });
       if (mode === "paused") return send(540, { message: "Project is paused" });
+      if (mode === "origin") { res.statusCode = 526; res.setHeader("Content-Type", "text/plain"); return res.end("<title>supabase.co | 526: Invalid SSL certificate</title>"); }
       if (!req.headers.apikey) return send(401, { message: "no apikey" });
       if (!db[table]) return send(404, {});
       const filters: any[] = []; let order: string[] | null = null; let onConflict: string[] | null = null; let limit = 0;
@@ -315,7 +316,7 @@ describe("Supabase REST stand-in", () => {
     expect(fake.seen.some(s => /seat_id=not\.in\.\(p1,p2\)/.test(s))).toBe(true);
     expect(fake.seen.some(s => /^PATCH \/rest\/v1\/host_items\?host_id=eq\.[0-9a-f-]+&id=eq\./.test(s))).toBe(true);
   });
-  test("diagnose: healthy, missing tables, rejected key, paused, unreachable", async () => {
+  test("diagnose: healthy, missing tables, rejected key, paused, origin down, unreachable", async () => {
     let d = await diagnose();
     expect(d.ok).toBe(true); expect(d.steps.map(s => s.name)).toContain("Table “host_items”");
     expect(JSON.stringify(d)).not.toContain("sb_secret_test");
@@ -325,6 +326,9 @@ describe("Supabase REST stand-in", () => {
     expect(d.steps.some(s => !s.ok && /secret key/i.test(s.fix))).toBe(true);
     fake.setMode("paused"); d = await diagnose();
     expect(d.steps.some(s => !s.ok && /paused/.test(s.fix))).toBe(true);
+    fake.setMode("origin"); d = await diagnose();
+    expect(d.ok).toBe(false);
+    expect(d.steps.some(s => !s.ok && /cannot reach this project’s database \(error 526\)/.test(s.fix) && /Supabase dashboard/.test(s.fix))).toBe(true);
     fake.setMode("");
   });
 });

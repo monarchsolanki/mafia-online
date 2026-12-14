@@ -58,7 +58,7 @@ async function load() {
     cue(pv); emit();
   } catch (e: any) {
     if (e.status === 404 || e.status === 403) { T.gone = true; T.err = e.status === 404 ? "This room has closed." : e.message; disconnect(); }
-    else T.err = "Reconnecting…";
+    else T.err = T.data ? "Reconnecting…" : "Can’t reach the game right now. Still trying…";
     emit();
   }
 }
@@ -220,7 +220,7 @@ export default function StageApp() {
   useEffect(() => { document.documentElement.dataset.act = theAct; }, [theAct]);
 
   if (T.gone) return <div className="shell tv"><main className="tv-main"><section><h1 className="tv-big">Omertà</h1><p className="tv-lead">{T.err}</p></section></main></div>;
-  if (!T.data) return <div className="shell tv"><main className="tv-main"><section><p className="tv-lead">Connecting to room {T.code}…</p></section></main></div>;
+  if (!T.data) return <div className="shell tv"><main className="tv-main"><section><p className="tv-lead">Connecting to room {T.code}…</p>{T.err && <p className="tv-note" role="status">{T.err}</p>}</section></main></div>;
 
   // full-screen moments: last words, then the ballots one by one (once per screen)
   if (pv.lastWords) return <LastWords name={pv.lastWords.name} endsAt={T.lw ? T.lw.end : pv.lastWords.endsAt} total={pv.lastWords.total} />;
