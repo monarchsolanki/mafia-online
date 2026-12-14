@@ -51,6 +51,15 @@ function useCountdown(endsAt: number) {
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(i); }, []);
   return Math.max(0, Math.ceil((endsAt - now) / 1000));
 }
+/** Time left to vote. The vote still waits for the Game Master to lock it. */
+export function BallotClock({ endsAt, onPhone }: { endsAt: number; onPhone?: boolean }) {
+  const left = useCountdown(endsAt); const m = Math.floor(left / 60), sec = left % 60;
+  return (
+    <p className={`note${left ? "" : " warn"}`} style={{ marginTop: 10 }} aria-live="polite"><Icon name="hourglass" size="sm" />
+      <span>{left ? <><b className="num">{m}:{String(sec).padStart(2, "0")}</b> left to vote.</> : <><b>Time’s up.</b> {onPhone ? "The Game Master locks the vote." : "Lock in the result when the table is ready."}</>}</span></p>
+  );
+}
+
 /** The accused speaks. A ring drains with the time; at zero the town falls silent. */
 export function LastWords({ name, endsAt, total, me, onDone, doneLabel, onCancel }: { name: string; endsAt: number; total: number; me?: boolean; onDone?: () => void; doneLabel?: string; onCancel?: () => void }) {
   const left = useCountdown(endsAt);

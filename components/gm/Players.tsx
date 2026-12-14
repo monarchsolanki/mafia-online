@@ -4,6 +4,8 @@ import type { Player } from "@/lib/engine/engine";
 import { A, role, emit } from "@/lib/client/store";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
+import { VoteMatrix } from "@/components/fx/VoteMatrix";
+import { voteMatrix } from "@/lib/client/matrix";
 
 export function fxChips(p: Player): { t: string; tone?: "blood" | "solid" | "muted" }[] {
   const s = A.s; const c: { t: string; tone?: "blood" | "solid" | "muted" }[] = [];
@@ -76,6 +78,7 @@ export function TimelineView() {
     <>
       <h1 className="display">Log</h1>
       <p className="lead" style={{ marginTop: 10 }}>Every action, death and vote. Secret lines carry a closed eye — switch to Public before showing anyone.</p>
+      <VoteMatrix m={voteMatrix(s, s.phase === "ended")} />
       <div className="spread" style={{ marginTop: 18, flexWrap: "wrap" }}>
         <div className="seg" role="group" aria-label="Show">
           {([["all", "Everything"], ["public", "Public"]] as const).map(([k, l]) => <button key={k} onClick={() => { A.ui.tlMode = k; emit(); }} aria-pressed={A.ui.tlMode === k}>{l}</button>)}

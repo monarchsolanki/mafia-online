@@ -63,9 +63,10 @@ export interface Report {
 }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over" | "showdown"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; pending?: string[]; auto?: boolean }
-export interface Pending { id: string; type: "hunter" | "haunt"; actor: string; choices?: string[] }
+export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
 export interface DayState { nominees: string[]; votes: Record<string, string>; open: boolean; round: number; done: boolean; result: any; startedAt: number;
-  reveal?: { key: string; round: number; ballots: { from: string; to: string; w?: number }[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number } }
+  reveal?: { key: string; round: number; ballots: { from: string; to: string; w?: number }[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
+  trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number }
 
 export interface Game {
   v: 1;
@@ -92,6 +93,7 @@ export interface Game {
   showdown: { faction: string; pending: string[]; endsAfterDay: number } | null;
   winPrompt: WinCheck | null;
   lastWin?: WinCheck | null;
+  lastStandDone?: boolean;
   result: { faction: string; factionName: string; reason: string; winners: { id: string; why: string }[]; forced?: boolean } | null;
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
@@ -140,6 +142,10 @@ declare const Engine: {
   clueRoles(s: Game, shownId: string, key: string, hide?: string | null): { id: string; name: string }[];
   clueShown(s: Game, p: Player, ctx: { disguised: Set<string>; framed: Set<string> }, key: string): { id: string; hide: string | null };
   evilRole(r: Role): boolean;
+  openTrial(s: Game, accused: string): Game;
+  verdict(s: Game, v: "guilty" | "innocent"): Game;
+  mayVote(s: Game, p: Player): boolean;
+  isInvestigator(s: Game, p: Player): boolean;
   story(s: Game): GameStory | null;
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
@@ -195,7 +201,7 @@ declare const Engine: {
   openVote(s: Game, nominees: string[]): Game;
   castVote(s: Game, voter: string, target: string | null): Game;
   tally(s: Game): { totals: Record<string, number>; result: any; totalW: number; cast: number; eligible: string[] };
-  confirmVote(s: Game): Game;
+  confirmVote(s: Game, choice?: string | null): Game;
   skipVote(s: Game): Game;
   cancelVote(s: Game): Game;
   quickExecute(s: Game, targetId: string): Game;
