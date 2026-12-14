@@ -383,3 +383,16 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
   .tile:hover { background: color-mix(in oklab, var(--ink) 11%, transparent); }
   .tgt[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 90%, var(--ground)); }
 }
+
+/* ---------- the vote matrix: who voted for whom ---------- */
+.vm-wrap { margin-top: 12px; overflow-x: auto; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--ink) 5%, transparent); }
+.vm { border-collapse: collapse; font-size: 0.875rem; min-width: 100%; }
+.vm th, .vm td { padding: 9px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid color-mix(in oklab, var(--ink) 10%, transparent); }
+.vm thead th { font-weight: 650; color: var(--ink); vertical-align: bottom; }
+.vm thead th small { display: block; font-weight: 500; color: var(--ink-2); font-size: 0.75rem; }
+.vm tbody th { position: sticky; left: 0; background: color-mix(in oklab, var(--ground) 92%, var(--ink)); font-weight: 650; }
+.vm tbody th.out { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.vm tbody th em { font-style: normal; font-weight: 600; color: var(--ink-2); }
+.vm td { color: var(--ink); }
+.vm td.hit { font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.vm td.miss { color: var(--ink-2); }

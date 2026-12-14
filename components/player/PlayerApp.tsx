@@ -6,8 +6,9 @@ import { Icon } from "@/components/ui/Icon";
 import { Hold } from "@/components/ui/Hold";
 import { RoleCard } from "@/components/fx/RoleCard";
 import { DeathScene } from "@/components/fx/DeathScene";
-import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
+import { VoteReveal, LastWords, BallotClock } from "@/components/fx/VoteDrama";
 import { StoryShare } from "@/components/fx/StoryShare";
+import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
 
@@ -27,6 +28,7 @@ const S = {
   v: 0, cfg: null as any, me: null as Me | null, data: null as any, stage: "loading" as "loading" | "join" | "pick" | "play",
   err: "", code: "", seats: null as any[] | null, pending: null as any, busy: false, reveal: null as null | "card" | "results",
   lw: null as null | { key: string; end: number }, // the last-words deadline on this phone's own clock
+  bt: null as null | { key: string; end: number }, // the ballot deadline, the same way
   toast: "", sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null, pollT: null as ReturnType<typeof setInterval> | null,
   scene: null as Scene | null, sending: "", leaving: false,
 };
@@ -100,6 +102,9 @@ async function load(markSeen?: boolean) {
     if (prev && prev.view.night && !j.view.night) S.sending = "";
     // last words follow the vote: once they start, the ballots count as seen
     const pvj = j.publicView || {};
+    if (pvj.vote && typeof pvj.vote.left === "number") { // the ballot clock, measured the same way as last words
+      if (!S.bt || S.bt.key !== pvj.vote.key) { const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0; S.bt = { key: pvj.vote.key, end: Date.now() + Math.max(0, pvj.vote.left - age) }; }
+    } else S.bt = null;
     if (pvj.lastWords) { // time left when the Game Master sent it, minus how long ago that was (server clock), on this phone's clock
       const lk = `${pvj.lastWords.target}|${pvj.lastWords.endsAt}`;
       if (!S.lw || S.lw.key !== lk) { const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0; const left = typeof pvj.lastWords.left === "number" ? pvj.lastWords.left : pvj.lastWords.total * 1000; S.lw = { key: lk, end: Date.now() + Math.max(0, left - age) }; }
@@ -345,13 +350,17 @@ function Morning({ pv }: { pv: any }) {
 function Vote({ pv }: { pv: any }) {
   const v = pv.vote; const me = S.data.view;
   if (pv.voteResult) return <section className="section"><h2 className="title">The vote</h2><p className="lead" style={{ marginTop: 6, color: "var(--ink)" }}>{pv.voteResult}</p></section>;
-  if (!v) return null;
-  if (!v.eligible.includes(me.id)) return <section className="section"><h2 className="title">Voting is open</h2><p className="muted" style={{ marginTop: 6 }}>{me.alive ? "You can’t vote this round." : "You’re out, so you can’t vote."}</p></section>;
+  if (!v) return pv.verdict ? <section className="section"><h2 className="title">The verdict</h2><p className="lead" style={{ marginTop: 6, color: "var(--ink)" }}>{pv.verdict}</p></section> : null;
+  const clock = S.bt && S.bt.key === v.key ? <BallotClock endsAt={S.bt.end} onPhone /> : null;
+  if (v.trial && v.trial.id === me.id) return <section className="section"><h2 className="display">You’re on trial.</h2><p className="lead" style={{ marginTop: 8 }}>Make your case. Everyone else votes guilty or innocent.</p>{clock}</section>;
+  if (!v.eligible.includes(me.id)) return <section className="section"><h2 className="title">{v.trial ? `${v.trial.name} is on trial` : "Voting is open"}</h2><p className="muted" style={{ marginTop: 6 }}>{me.alive ? "You can’t vote this round." : "You’re out, so you can’t vote."}</p></section>;
   const opts = v.nominees.concat(v.allowSkip ? [{ id: "skip", name: "No execution" }] : []);
   return (
     <section className="section">
-      <h2 className="display">Vote{v.round > 1 ? `, round ${v.round}` : ""}.</h2>
-      <p className="small muted" style={{ marginTop: 8 }}>Tap who should be executed. You can change it until the Game Master locks the vote.</p>
+      <h2 className="display">{v.trial ? `${v.trial.name} is on trial.` : `Vote${v.round > 1 ? `, round ${v.round}` : ""}.`}</h2>
+      <p className="small muted" style={{ marginTop: 8 }}>{v.trial ? "Guilty or innocent?" : "Tap who should be executed."} You can change it until the Game Master locks the vote.</p>
+      {!me.alive && <p className="note" style={{ marginTop: 10 }}><Icon name="star" size="sm" /><span>You’re out, but you have <b>one ghost vote</b> for the rest of the game.</span></p>}
+      {clock}
       <div className="targets" style={{ marginTop: 14 }}>{opts.map((o: any) => <button key={o.id} className="tgt" aria-pressed={S.data.myVote === o.id} onClick={() => vote(S.data.myVote === o.id ? null : o.id)}><span className="nm">{o.name}</span>{S.data.myVote === o.id && <span className="tag"><Icon name="check" size="sm" /></span>}</button>)}</div>
       {S.data.myVote && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => vote(null)}>Take my vote back</button>}
     </section>
@@ -446,6 +455,7 @@ function Ended({ r }: { r: any }) {
         <h2 className="title">Winners</h2>
         <div className="row" style={{ marginTop: 10, gap: 6 }}>{r.winners.length ? r.winners.map((w: any, i: number) => <span key={i} className="chip solid">{w.name}</span>) : <span className="muted">Nobody won.</span>}</div>
       </section>
+      {r.matrix && <VoteMatrix m={r.matrix} title="How the town voted" />}
       <section className="section">
         <h2 className="title">Every role</h2>
         <div className="list" style={{ marginTop: 6 }}>{r.roles.map((x: any, i: number) => (

@@ -6,6 +6,9 @@ import { Online, phoneMode } from "@/lib/client/online";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
 import { StoryShare } from "@/components/fx/StoryShare";
+import { BallotClock } from "@/components/fx/VoteDrama";
+import { VoteMatrix } from "@/components/fx/VoteMatrix";
+import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
 import { PlayerTile, StatsStrip } from "./Players";
 
@@ -29,7 +32,7 @@ function Banners() {
         <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.endGameWin}><Icon name="flag" />End the game and reveal</button><button className="btn" onClick={act.dismissWin}>Keep playing</button></div>
       </section>);
   }
-  if (!s.winPrompt && s.lastWin && s.lastWin.status === "over") out.push(<p key="still" className="note" style={{ marginBottom: 16 }}><Icon name="flag" size="sm" /><span><b>Win condition still met:</b> {E.factionName(s, s.lastWin.faction)}. You chose to keep playing. <button className="linkbtn" onClick={act.endGameWin}>End the game</button></span></p>);
+  if (!s.winPrompt && s.lastWin && s.lastWin.status === "over" && !s.pending.some(q => q.type === "laststand")) out.push(<p key="still" className="note" style={{ marginBottom: 16 }}><Icon name="flag" size="sm" /><span><b>Win condition still met:</b> {E.factionName(s, s.lastWin.faction)}. You chose to keep playing. <button className="linkbtn" onClick={act.endGameWin}>End the game</button></span></p>);
   const sm = E.stalemate(s);
   if (sm && s.phase !== "night") out.push(
     <section key="sm" className="well" role="alert" style={{ marginBottom: 18 }}>
@@ -44,16 +47,21 @@ function Banners() {
 
 function Prompts() {
   const s = A.s; if (!s.pending.length) return null;
+  const TEXT: Record<string, { title: (a: string) => string; desc: string; go: string; skip: string; icon: string; danger: boolean }> = {
+    hunter: { title: a => `${a} the Hunter takes a last shot`, desc: "Ask them now. The shot is Unstoppable and resolves immediately.", go: "Shoot", skip: "No shot", icon: "bow", danger: true },
+    haunt: { title: a => `${a} the Jester chooses whom to haunt`, desc: "Only players who voted for the Jester can be haunted. They die next night; nothing can stop it.", go: "Haunt", skip: "No haunt", icon: "jester", danger: false },
+    laststand: { title: () => "The Mafia’s last stand", desc: "Every threat is gone — but the fallen Mafia get one chance. Together, they name the player they believe is the town’s investigator. Right, and the Mafia steal the win. Wrong, and the Town wins.", go: "Name", skip: "They pass", icon: "knife", danger: true },
+  };
   return <>{s.pending.map(q => {
-    const ch = E.promptChoices(s, q); const sel = A.ui.promptSel[q.id];
+    const ch = E.promptChoices(s, q); const sel = A.ui.promptSel[q.id]; const T = TEXT[q.type] || TEXT.haunt;
     return (
       <section key={q.id} className="well" role="alert" style={{ marginBottom: 18 }}>
-        <h2 className="title">{q.type === "hunter" ? `${E.pname(s, q.actor)} the Hunter takes a last shot` : `${E.pname(s, q.actor)} the Jester chooses whom to haunt`}</h2>
-        <p className="small muted" style={{ marginTop: 6 }}>{q.type === "hunter" ? "Ask them now. The shot is Unstoppable and resolves immediately." : "Only players who voted for the Jester can be haunted. They die next night; nothing can stop it."}</p>
-        <div className="targets" style={{ marginTop: 14 }}>{ch.map(id => <button key={id} className="tgt" onClick={() => act.promptSel(q.id, id)} aria-pressed={sel === id}><span className="nm">{E.pname(s, id)}</span></button>)}</div>
+        <h2 className="title">{T.title(E.pname(s, q.actor))}</h2>
+        <p className="small muted" style={{ marginTop: 6 }}>{T.desc}</p>
+        <div className="targets" style={{ marginTop: 14 }}>{ch.map(id => <button key={id} className="tgt" onClick={() => act.promptSel(q.id, id)} aria-pressed={sel === id}><span className="nm">{E.pname(s, id)}{q.type === "laststand" && !(E.getP(s, id) || { alive: true }).alive ? <span className="why">dead</span> : null}</span></button>)}</div>
         <div className="row" style={{ marginTop: 14 }}>
-          <button className={`btn ${q.type === "hunter" ? "danger" : "primary"}`} onClick={() => act.promptGo(q.id)} disabled={!sel}><Icon name={q.type === "hunter" ? "bow" : "jester"} />{q.type === "hunter" ? "Shoot" : "Haunt"}{sel ? " " + E.pname(s, sel) : ""}</button>
-          <button className="btn ghost" onClick={() => act.promptSkip(q.id)}>No {q.type === "hunter" ? "shot" : "haunt"}</button>
+          <button className={`btn ${T.danger ? "danger" : "primary"}`} onClick={() => act.promptGo(q.id)} disabled={!sel}><Icon name={T.icon} />{T.go}{sel ? " " + E.pname(s, sel) : ""}</button>
+          <button className="btn ghost" onClick={() => act.promptSkip(q.id)}>{T.skip}</button>
         </div>
       </section>);
   })}</>;
@@ -306,12 +314,23 @@ function MayorNote() {
 }
 
 function Execution() {
-  const s = A.s; const ds = s.dayState!; const alive = s.players.filter(p => p.alive);
+  const s = A.s; const ds = s.dayState!; const alive = s.players.filter(p => p.alive); const trialMode = s.config.voteMode === "trial";
   if (ds.done) { const r = ds.result || {}; const t = r.target ? E.pname(s, r.target) : "";
     return <section><h2 className="title">Execution</h2><p className="title" style={{ marginTop: 8, color: "var(--ink-2)" }}>{r.type === "execute" ? (r.spared ? `${t} was voted out — but survived.` : `${t} was executed.`) : r.reason || "No execution."}</p></section>; }
+  const seats = Online.status.seats || []; const phones = !!Online.room && seats.some(x => x.claimed);
+  const unclaimed = (id: string) => !(seats.find(x => x.id === id) || { claimed: false }).claimed;
   const pick = <div className="targets" style={{ marginTop: 12 }}>{alive.map(p => <button key={p.id} className="tgt" onClick={() => act.execPick(p.id)}><span className="nm">{p.name}</span></button>)}</div>;
+  const verdict = ds.lastVerdict && !ds.open ? <p className="note" style={{ marginTop: 12 }}><Icon name="gavel" size="sm" /><span><b>{ds.lastVerdict.reason}</b> Put someone else on trial, or skip the execution.</span></p> : null;
   if (!ds.open) {
-    const phones = Online.room && Online.status.seats.some(x => x.claimed);
+    if (trialMode) return (
+      <section>
+        <h2 className="title">Who goes on trial?</h2>
+        <MayorNote />{verdict}
+        <p className="small muted" style={{ marginTop: 8 }}>Tap the accused. {phones ? "Everyone else votes guilty or innocent on their phone." : "Then the table votes guilty or innocent."}</p>
+        <div className="targets" style={{ marginTop: 12 }}>{alive.map(p => <button key={p.id} className="tgt" onClick={() => act.trialOpen(p.id)}><span className="nm">{p.name}</span></button>)}</div>
+        <div className="row" style={{ marginTop: 14 }}><button className="btn" onClick={act.voteSkip}><Icon name="forward" size="sm" />Skip execution</button></div>
+      </section>
+    );
     return (
       <section>
         <h2 className="title">Who does the town execute?</h2>
@@ -323,32 +342,35 @@ function Execution() {
       </section>
     );
   }
-  const t = E.tally(s); const opts = ds.nominees.concat(s.config.allowSkip ? ["skip"] : []);
-  const nm = (id: string) => (id === "skip" ? "No execution" : E.pname(s, id));
+  const t = E.tally(s); const acc = ds.trial ? ds.trial.accused : null;
+  const opts = acc ? ["guilty", "innocent"] : ds.nominees.concat(s.config.allowSkip ? ["skip"] : []);
+  const nm = (id: string) => act.voteName(s, id);
   const max = Math.max(1, ...Object.values(t.totals)); const r = t.result;
-  const preview = r.type === "execute" ? `${nm(r.target)} would be executed.` : r.type === "revote" ? `Tie between ${r.tied.map(nm).join(" and ")} — a revote would follow.` : r.type === "random" ? `Tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.` : r.reason;
-  const seats = Online.status.seats || [];
-  const noPhone = alive.filter(p => E.canVote(s, p) && !(seats.find(x => x.id === p.id) || { claimed: false }).claimed);
-  const shown = opts.filter(o => (t.totals[o] || 0) > 0 || o === "skip");
+  const preview = acc
+    ? (r.type === "execute" ? `Guilty — ${nm(acc)} would be executed.` : r.type === "revote" ? "Tied — a revote would follow." : r.type === "random" ? "Tied — a coin toss would decide." : r.type === "host" ? "Tied — you will break the tie." : r.reason)
+    : r.type === "execute" ? `${nm(r.target)} would be executed.` : r.type === "revote" ? `Tie between ${r.tied.map(nm).join(" and ")} — a revote would follow.` : r.type === "random" ? `Tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.` : r.type === "host" ? `Tie between ${r.tied.map(nm).join(" and ")} — you will choose.` : r.reason;
+  const noPhone = s.players.filter(p => E.mayVote(s, p) && unclaimed(p.id));
+  const shown = acc ? opts : opts.filter(o => (t.totals[o] || 0) > 0 || o === "skip");
   return (
     <section>
-      <div className="spread"><h2 className="title">Phones are voting{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
+      <div className="spread"><h2 className="title">{acc ? `${nm(acc)} is on trial` : "Phones are voting"}{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
+      {ds.ballotEndsAt ? <BallotClock endsAt={ds.ballotEndsAt} /> : null}
       <MayorNote />
       <div className="stack" style={{ marginTop: 16, gap: 10 }}>
         {(shown.length ? shown : opts.slice(0, 3)).map(o => (
           <div key={o} style={{ display: "grid", gridTemplateColumns: "minmax(80px, 30%) 1fr 32px", gap: 10, alignItems: "center" }}>
             <span className="small strong" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nm(o)}</span>
-            <span style={{ height: 10, borderRadius: 10, background: "color-mix(in oklab, var(--ink) 12%, transparent)", overflow: "hidden" }}><i style={{ display: "block", height: "100%", width: `${((t.totals[o] || 0) / max) * 100}%`, background: o === "skip" ? "var(--ink-2)" : "var(--ink)", borderRadius: 10, transition: "width .5s var(--ease)" }} /></span>
+            <span style={{ height: 10, borderRadius: 10, background: "color-mix(in oklab, var(--ink) 12%, transparent)", overflow: "hidden" }}><i style={{ display: "block", height: "100%", width: `${((t.totals[o] || 0) / max) * 100}%`, background: o === "skip" || o === "innocent" ? "var(--ink-2)" : "var(--ink)", borderRadius: 10, transition: "width .5s var(--ease)" }} /></span>
             <b className="num" style={{ textAlign: "right" }}>{t.totals[o] || 0}</b>
           </div>))}
       </div>
       <p className="subtitle" style={{ marginTop: 16 }}>{preview}</p>
-      <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.voteConfirm}><Icon name="gavel" />Lock in the result</button><button className="btn ghost" onClick={act.voteClose}>Close voting</button></div>
-      {noPhone.length > 0 && <div style={{ marginTop: 20 }}><h3 className="label">Players without a phone: enter their vote</h3>
-        {noPhone.map(p => <label key={p.id} className="field" style={{ marginTop: 10 }}><span>{p.name}{E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}</span><select data-pid={p.id} value={ds.votes[p.id] || ""} onChange={e => act.voteManual(p.id, e.target.value)}><option value="">No vote yet</option>{opts.map(o => <option key={o} value={o}>{nm(o)}</option>)}</select></label>)}
+      <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.voteConfirm}><Icon name="gavel" />{acc ? "Lock in the verdict" : "Lock in the result"}</button><button className="btn ghost" onClick={act.voteClose}>{acc ? "Call off the trial" : "Close voting"}</button></div>
+      {acc && <div style={{ marginTop: 20 }}><h3 className="label">Or by a show of hands</h3><div className="row" style={{ marginTop: 8 }}><button className="btn sm danger" onClick={() => act.trialVerdict("guilty")}>Guilty</button><button className="btn sm" onClick={() => act.trialVerdict("innocent")}>Innocent</button></div></div>}
+      {noPhone.length > 0 && <div style={{ marginTop: 20 }}><h3 className="label">{phones ? "Players without a phone: enter their vote" : "Enter each vote"}</h3>
+        {noPhone.map(p => <label key={p.id} className="field" style={{ marginTop: 10 }}><span>{p.name}{p.alive ? "" : " · ghost vote"}{E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}</span><select data-pid={p.id} value={ds.votes[p.id] || ""} onChange={e => act.voteManual(p.id, e.target.value)}><option value="">No vote yet</option>{opts.map(o => <option key={o} value={o}>{nm(o)}</option>)}</select></label>)}
       </div>}
-      <p className="small muted" style={{ marginTop: 20 }}>Or tap a player to execute them now:</p>
-      {pick}
+      {!acc && <><p className="small muted" style={{ marginTop: 20 }}>Or tap a player to execute them now:</p>{pick}</>}
     </section>
   );
 }
@@ -421,6 +443,7 @@ function Ended() {
       <h2 className="title">Winners</h2>
       <div className="row" style={{ marginTop: 10, gap: 6 }}>{r.winners.length ? r.winners.map(w => <span key={w.id} className="chip solid">{E.pname(s, w.id)} · {w.why}</span>) : <span className="muted">Nobody won.</span>}</div>
     </section>
+    <VoteMatrix m={voteMatrix(s, true)} title="How the town voted" />
     <section className="section">
       <h2 className="title">Every role, revealed</h2>
       <div className="list" style={{ marginTop: 6 }}>{s.players.map(p => { const ir = (s.initialRoles || []).find(x => x.id === p.id); const changed = ir && ir.roleId !== p.roleId;

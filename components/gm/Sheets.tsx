@@ -339,6 +339,18 @@ function ImportSetup({ sh }: { sh: SharedSetup }) {
     </div>
   </>);
 }
+function TieBreak() {
+  const s = A.s; const ds = s.dayState; const r = ds ? E.tally(s).result : null;
+  if (!ds || !r || r.type !== "host") return <><Head title="Break the tie" icon="gavel" /><p className="muted">The vote is no longer tied.</p></>;
+  const acc = ds.trial ? ds.trial.accused : null; const name = (id: string) => E.pname(s, id);
+  const opts: [string, string, boolean][] = acc ? [["guilty", `Guilty — execute ${name(acc)}`, true], ["innocent", `Innocent — ${name(acc)} goes free`, false]]
+    : [...r.tied.filter((x: string) => x !== "skip").map((id: string): [string, string, boolean] => [id, `Execute ${name(id)}`, true]), ["skip", "No execution", false]];
+  return (<>
+    <Head title="Break the tie" icon="gavel" />
+    <p className="small muted">{acc ? `The vote on ${name(acc)} is tied.` : `${r.tied.filter((x: string) => x !== "skip").map(name).join(" and ")} are tied.`} House rule: you decide.</p>
+    <div className="stack" style={{ marginTop: 14, gap: 8 }}>{opts.map(([k, l, d]) => <button key={k} className={`btn block${d ? " danger" : ""}`} onClick={() => act.tieBreak(k)}>{l}</button>)}</div>
+  </>);
+}
 function CopyText({ title, text }: { title: string; text: string }) {
   return (<><Head title={title} /><p className="small muted">Saving files isn’t available here, so select this text and copy it.</p><textarea className="input" readOnly style={{ marginTop: 12, minHeight: 200, fontSize: 13 }} value={text} /></>);
 }
@@ -369,6 +381,7 @@ export function SheetHost() {
       case "copytext": return <CopyText title={sh.title} text={sh.text} />;
       case "diag": return <Diagnose d={sh.data} />;
       case "share-setup": return <ShareSetup i={sh.i} />;
+      case "tiebreak": return <TieBreak />;
       case "stats": return <GroupStatsSheet />;
       case "import-setup": return <ImportSetup sh={sh.data} />;
       case "chatlog": return <><Head title="Faction chat" icon="mask" /><ChatLog /></>;

@@ -156,7 +156,7 @@ export function poolTrim() {
   if (v < d) toast(`Remove ${d - v} more role${d - v === 1 ? "" : "s"} by hand — not enough Villagers to trim.`);
   setupMut(s => { const cut = Math.min(d, v); if (cut > 0) { s.setup.pool.villager -= cut; if (!s.setup.pool.villager) delete s.setup.pool.villager; s.setup.poolTouched = true; s.setup.dealt = false; } });
 }
-const NUM_CFG = ["convertCap", "guessShots", "dayTimer", "stalemateCycles", "lastWords"];
+const NUM_CFG = ["convertCap", "guessShots", "dayTimer", "stalemateCycles", "lastWords", "ballotTimer"];
 export function cfgToggle(k: string) { const s = A.s; s.config[k] = !s.config[k]; if (s.phase !== "setup") E.log(s, "override", `Rule changed: ${k} → ${s.config[k] ? "on" : "off"}.`); save(); emit(); }
 export function cfgSet(k: string, v: string) { const s = A.s; s.config[k] = NUM_CFG.includes(k) ? +v : v; if (k === "dayTimer") A.ui.timer = null; if (s.phase !== "setup") E.log(s, "override", `Rule changed: ${k} → ${v}.`); save(); emit(); }
 export function cfgReset() { confirmSheet({ title: "Restore default rules?", body: "Every house rule goes back to its default. Your PIN is kept.", ok: "Restore defaults", onOk: () => { const pin = A.s.config.godPin; A.s.config = E.clone(E.DEFAULT_CONFIG); A.s.config.godPin = pin; save(); toast("Defaults restored"); } }); }
@@ -303,8 +303,11 @@ export function restartNight() {
 export function promptSel(qid: string, id: string) { A.ui.promptSel[qid] = id; emit(); }
 export function promptGo(qid: string) {
   const q = A.s.pending.find(x => x.id === qid); const t = A.ui.promptSel[qid]; if (!q || !t) return;
-  const go = () => { const before = A.s.deaths.length; cmd(q.type === "hunter" ? "Hunter's last shot" : "Jester's haunt", s => E.resolvePrompt(s, qid, t)); if (A.s.deaths.length > before) Sound.kill(); };
-  if (q.type === "hunter") confirmSheet({ title: `Shoot ${E.pname(A.s, t)}?`, body: "The shot is Unstoppable and happens immediately. Any death abilities trigger.", ok: "Shoot", danger: true, onOk: go }); else go();
+  const label = q.type === "hunter" ? "Hunter's last shot" : q.type === "laststand" ? "The Mafia's last stand" : "Jester's haunt";
+  const go = () => { const before = A.s.deaths.length; if (!cmd(label, s => E.resolvePrompt(s, qid, t))) return; if (A.s.deaths.length > before) Sound.kill(); if (A.s.phase === "ended") { winScene(); emit(); } };
+  if (q.type === "hunter") confirmSheet({ title: `Shoot ${E.pname(A.s, t)}?`, body: "The shot is Unstoppable and happens immediately. Any death abilities trigger.", ok: "Shoot", danger: true, onOk: go });
+  else if (q.type === "laststand") confirmSheet({ title: `The Mafia name ${E.pname(A.s, t)}?`, body: "If they are the town's investigator, the Mafia win. If not, the Town wins.", ok: `Name ${E.pname(A.s, t)}`, danger: true, onOk: go });
+  else go();
 }
 export function promptSkip(qid: string) { cmd("Skip prompt", s => E.resolvePrompt(s, qid, null)); }
 
@@ -359,11 +362,17 @@ export function finishLastWords() {
 }
 export function cancelLastWords() { if (A.s.dayState) delete A.s.dayState.lastWords; save(); A.ui.overlay = null; toast("Execution cancelled"); emit(); }
 /** Shows the locked ballots one by one (and sends them to the phones), then carries on. */
-function revealVotes(then: () => void) {
+/** What a ballot reads as: a player, no execution, or a trial verdict. */
+export const voteName = (s: Game, id: string) => (id === "skip" ? "No execution" : id === "guilty" ? "Guilty" : id === "innocent" ? "Innocent" : E.pname(s, id));
+function revealVotes(then: () => void, choice?: string) {
   const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
-  const t = E.tally(s); const r = t.result; const nm = (id: string) => (id === "skip" ? "No execution" : E.pname(s, id));
-  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.name, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
-  const outcome = r.type === "execute" ? `${nm(r.target)} is to be executed.` : r.type === "revote" ? `A tie between ${r.tied.map(nm).join(" and ")} — they face a revote.` : r.type === "random" ? `A tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.` : r.reason || "Nobody is executed.";
+  const t = E.tally(s); const r = t.result; const nm = (id: string) => voteName(s, id); const acc = ds.trial ? ds.trial.accused : null;
+  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
+  const outcome = acc
+    ? (r.type === "execute" ? `Guilty — ${nm(acc)} is to be executed.` : r.type === "revote" ? `The vote on ${nm(acc)} is tied — vote again.` : r.type === "random" ? `Tied — a coin toss decides ${nm(acc)}'s fate.`
+      : r.type === "host" ? (choice === "guilty" ? `Tied — the Game Master finds ${nm(acc)} guilty.` : `Tied — the Game Master sets ${nm(acc)} free.`) : `Innocent — ${nm(acc)} walks free.`)
+    : r.type === "execute" ? `${nm(r.target)} is to be executed.` : r.type === "revote" ? `A tie between ${r.tied.map(nm).join(" and ")} — they face a revote.` : r.type === "random" ? `A tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.`
+    : r.type === "host" ? (choice && choice !== "skip" ? `A tie — the Game Master chose ${nm(choice)}.` : "A tie — the Game Master chose no execution.") : r.reason || "Nobody is executed.";
   if (!ballots.length) { then(); return; }
   ds.reveal = { key: `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again
   A.ui.overlay = { type: "votes", ballots, outcome, round: ds.round, then }; emit();
@@ -379,10 +388,34 @@ export function voteSkip() { confirmSheet({ title: "Skip execution?", body: "Nob
 export function voteOpen() { const ids = A.s.players.filter(p => p.alive).map(p => p.id); cmd(`Day ${A.s.day}: let phones vote`, s => E.openVote(s, ids)); }
 export function voteClose() { cmd(`Day ${A.s.day}: close phone voting`, s => E.cancelVote(s)); }
 export function voteManual(pid: string, v: string) { const s = A.s; const ds = s.dayState; const p = E.getP(s, pid); if (!ds || !ds.open || !p || !E.canVote(s, p)) return; if (v) ds.votes[p.id] = v; else delete ds.votes[p.id]; save(); Sound.tick(); emit(); }
+/** Reveal the ballots, give the condemned their last words, then lock the vote in. `choice` is the Game Master's tie-break. */
+function settleVote(choice?: string) {
+  const s = A.s; const ds = s.dayState; if (!ds) return; const r = E.tally(s).result; const acc = ds.trial ? ds.trial.accused : null;
+  const dies = r.type === "execute" ? r.target : r.type === "host" ? (acc ? (choice === "guilty" ? acc : null) : choice && choice !== "skip" ? choice : null) : null;
+  const exec = () => { if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2, choice))) { const d = A.s.dayState; if (d && d.done && d.result && d.result.type === "execute") executionScene(d.result.target); emit(); } };
+  revealVotes(() => (dies ? lastWordsThen(dies, exec) : exec()), choice);
+}
+/** The Game Master breaks a tie (house rule): pick one of the tied, no execution, or a verdict. */
+export function tieBreak(choice: string) { A.ui.sheet = null; emit(); settleVote(choice); }
+export function trialOpen(id: string) { cmd(`Day ${A.s.day}: ${E.pname(A.s, id)} on trial`, s => E.openTrial(s, id)); }
+/** A show-of-hands verdict, for tables without phones. */
+export function trialVerdict(v: "guilty" | "innocent") {
+  const s = A.s; const acc = s.dayState && s.dayState.trial && s.dayState.trial.accused; if (!acc) return; const name = E.pname(s, acc);
+  if (v === "innocent") { cmd(`Day ${s.day}: ${name} found innocent`, s2 => E.verdict(s2, "innocent")); return; }
+  confirmSheet({ title: `Guilty — execute ${name}?`, body: "Death abilities trigger immediately. You can undo this.", ok: `Execute ${name}`, danger: true,
+    onOk: () => lastWordsThen(acc, () => { if (cmd(`Day ${A.s.day}: ${name} found guilty`, s2 => E.verdict(s2, "guilty"))) { executionScene(acc); emit(); } }) });
+}
 export function voteConfirm() {
-  const s = A.s; const t = E.tally(s); const r = t.result; const nm = (id: string) => id === "skip" ? "no execution" : E.pname(s, id);
-  const exec = () => { if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2))) { const res = A.s.dayState && A.s.dayState.result; if (res && res.type === "execute") executionScene(res.target); emit(); } };
-  const go = () => revealVotes(() => (r.type === "execute" ? lastWordsThen(r.target, exec) : exec()));
+  const s = A.s; const t = E.tally(s); const r = t.result; const nm = (id: string) => id === "skip" ? "no execution" : voteName(s, id);
+  const ds = s.dayState!; const acc = ds.trial ? ds.trial.accused : null; const go = () => settleVote();
+  if (r.type === "host") { openSheet("tiebreak"); return; }
+  if (acc) {
+    if (r.type === "execute") confirmSheet({ title: `Guilty — execute ${nm(acc)}?`, body: `${t.totals.guilty} guilty, ${t.totals.innocent} innocent. Death abilities trigger immediately. You can undo this.`, ok: `Execute ${nm(acc)}`, danger: true, onOk: go });
+    else if (r.type === "revote") confirmSheet({ title: "Tied — vote again?", body: `The vote on ${nm(acc)} is tied. Ballots are cleared for another round.`, ok: "Vote again", onOk: go });
+    else if (r.type === "random") confirmSheet({ title: "Tied — toss a coin?", body: `The vote on ${nm(acc)} is tied. A coin toss decides guilty or innocent.`, ok: "Toss the coin", danger: true, onOk: go });
+    else confirmSheet({ title: `${nm(acc)} goes free`, body: r.reason, ok: "Confirm", onOk: go });
+    return;
+  }
   if (r.type === "execute") confirmSheet({ title: `Execute ${nm(r.target)}?`, body: `${nm(r.target)} received ${t.totals[r.target]} vote${t.totals[r.target] === 1 ? "" : "s"}. Death abilities trigger immediately. You can undo this.`, ok: `Execute ${nm(r.target)}`, danger: true, onOk: go });
   else if (r.type === "revote") confirmSheet({ title: "Tie — hold a revote?", body: `${r.tied.map(nm).join(" and ")} are tied. Votes are cleared and only they stay on trial.`, ok: "Start the revote", onOk: go });
   else if (r.type === "random") confirmSheet({ title: "Tie — pick at random?", body: `${r.tied.map(nm).join(" and ")} are tied. One outcome is chosen at random.`, ok: "Pick at random", danger: true, onOk: go });

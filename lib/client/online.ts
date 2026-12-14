@@ -2,6 +2,7 @@
 // Online rooms, Game Master side: host a room, push every player's private slice, read phone votes back.
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import E from "@/lib/engine/engine";
+import { voteMatrix } from "./matrix";
 import type { Game, Player } from "@/lib/engine/engine";
 import { A, LS, emit, save, toast } from "./store";
 
@@ -29,8 +30,14 @@ export function publicView(s: Game): any {
   }
   if (s.phase === "day") pv.notes = s.publicNotes.filter(n => n.ph === "D" + s.day).map(n => n.text);
   const ds = s.dayState;
-  if (s.phase === "day" && ds && ds.open) pv.vote = { key: `D${s.day}R${ds.round}`, round: ds.round, allowSkip: !!s.config.allowSkip,
-    nominees: ds.nominees.map(id => ({ id, name: E.pname(s, id) })), eligible: s.players.filter(p => E.canVote(s, p)).map(p => p.id) };
+  if (s.phase === "day" && ds && ds.open) {
+    const trial = ds.trial ? { id: ds.trial.accused, name: E.pname(s, ds.trial.accused) } : null;
+    pv.vote = { key: ballotKey(s), round: ds.round, allowSkip: trial ? false : !!s.config.allowSkip, trial,
+      nominees: trial ? [{ id: "guilty", name: "Guilty" }, { id: "innocent", name: "Innocent" }] : ds.nominees.map(id => ({ id, name: E.pname(s, id) })),
+      eligible: s.players.filter(p => E.mayVote(s, p)).map(p => p.id),
+      ...(ds.ballotEndsAt ? { left: Math.max(0, ds.ballotEndsAt - Date.now()), total: ds.ballotTotal || 0 } : {}) }; // `left`: measured here, so phones never compare clocks
+  }
+  if (s.phase === "day" && ds && !ds.open && !ds.done && ds.lastVerdict) pv.verdict = ds.lastVerdict.reason;
   // a game can end on the execution itself (the Jester): phones still hear the execution, then the end
   const endedOnTheDay = s.phase === "ended" && s.day >= 1 && s.day === s.night;
   if ((s.phase === "day" || endedOnTheDay) && ds && ds.done && ds.result) {
@@ -47,7 +54,7 @@ export function publicView(s: Game): any {
   if (s.phase === "day" && ds && ds.lastWords && !ds.done) pv.lastWords = { target: ds.lastWords.target, name: E.pname(s, ds.lastWords.target), endsAt: ds.lastWords.endsAt, total: ds.lastWords.total, left: Math.max(0, ds.lastWords.endsAt - Date.now()) };
   if (s.phase === "ended" && s.result) pv.result = { factionName: s.result.factionName, faction: s.result.faction, reason: s.result.reason,
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
-    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk })), story: E.story(s) };
+    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk })), story: E.story(s), matrix: voteMatrix(s, true) };
   return pv;
 }
 /* ---------- night choices and the faction chat, as each phone may see them ---------- */
@@ -124,7 +131,9 @@ function onlinePayload(s: Game) {
   const views: Record<string, any> = {}; for (const p of s.players) views[p.id] = playerView(s, p);
   return { seats: s.players.map(p => ({ id: p.id, name: p.name })), views, publicView: publicView(s) };
 }
-export const voteKey = (s: Game) => (s.phase === "day" && s.dayState && s.dayState.open ? `D${s.day}R${s.dayState.round}` : "");
+// One key per ballot: each round of a vote, and each trial of the day, so a phone never carries an old ballot into a new one.
+const ballotKey = (s: Game) => `D${s.day}R${s.dayState!.round}${s.dayState!.trial ? "T" + (s.dayState!.trials || 1) : ""}`;
+export const voteKey = (s: Game) => (s.phase === "day" && s.dayState && s.dayState.open ? ballotKey(s) : "");
 
 /* ---------- connection ---------- */
 export interface Diag { ok: boolean; storage?: string; steps: { name: string; ok: boolean; detail: string; fix: string }[] }
@@ -256,8 +265,8 @@ function applyRemoteVotes(votes: any[], key: string): boolean {
     if (v.key && v.key !== key) continue;
     const stamp = key + "|" + v.seat; if (Online.applied[stamp] === v.at) continue; // apply each phone change once; GM entries can override
     Online.applied[stamp] = v.at;
-    const p = E.getP(s, v.seat); if (!p || !E.canVote(s, p)) continue;
-    const valid = v.target === null || (v.target === "skip" && s.config.allowSkip) || ds.nominees.includes(v.target);
+    const p = E.getP(s, v.seat); if (!p || !E.mayVote(s, p)) continue; // the accused never votes on their own trial
+    const valid = v.target === null || (ds.trial ? v.target === "guilty" || v.target === "innocent" : (v.target === "skip" && s.config.allowSkip) || ds.nominees.includes(v.target));
     if (!valid) continue;
     if (v.target === null) { if (ds.votes[p.id] !== undefined) { delete ds.votes[p.id]; changed = true; } }
     else if (ds.votes[p.id] !== v.target) { ds.votes[p.id] = v.target; changed = true; }

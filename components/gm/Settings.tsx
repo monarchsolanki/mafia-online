@@ -20,6 +20,7 @@ const CFG: [string, Cfg[]][] = [
   ]],
   ["Protection", [
     ["selfHeal", "sel", "Doctor self-heal", "", [["never", "Never"], ["once", "Once per game"], ["always", "Every night"]]],
+    ["healRepeat", "bool", "The Doctor may heal the same player two nights in a row"],
     ["healMode", "sel", "A heal absorbs", "Unstoppable attacks always get through.", [["all", "Every attack up to Powerful"], ["one", "One attack per heal"]]],
     ["doctorNotified", "bool", "Tell the Doctor when their patient was attacked"],
   ]],
@@ -42,15 +43,19 @@ const CFG: [string, Cfg[]][] = [
     ["guessWrong", "sel", "A wrong guess", "", [["die", "Kills the guesser"], ["lose", "Ends their guessing"], ["nothing", "Has no penalty"]]],
   ]],
   ["Voting", [
+    ["voteMode", "sel", "How the town decides", "A trial: tap the accused, and everyone else votes guilty or innocent. Found innocent, they walk free and the town may try someone else.", [["plurality", "Vote for a suspect"], ["trial", "Trial: guilty or not"]]],
     ["voteThreshold", "sel", "An execution needs", "", [["plurality", "The most votes"], ["majority", "A majority of voters"]]],
-    ["voteTie", "sel", "On a tie", "", [["none", "Nobody is executed"], ["random", "Pick one at random"], ["revote", "Revote among the tied"]]],
+    ["voteTie", "sel", "On a tie", "", [["none", "Nobody is executed"], ["random", "Pick one at random"], ["host", "You break the tie"], ["revote", "Revote among the tied"]]],
     ["allowSkip", "bool", "Allow a vote for no execution"],
+    ["ghostVotes", "bool", "Dead players keep one ghost vote", "Each player who dies may still cast one vote, once, for the rest of the game."],
+    ["ballotTimer", "sel", "Ballot timer", "A countdown on every phone while a vote is open. The vote still waits for you to lock it.", [[0, "Off"], [30, "30 seconds"], [45, "45 seconds"], [60, "1 minute"], [90, "90 seconds"], [120, "2 minutes"]]],
     ["lastWords", "sel", "Last words before an execution", "A countdown on every phone while the accused speaks.", [[0, "Off"], [15, "15 seconds"], [30, "30 seconds"], [45, "45 seconds"], [60, "1 minute"]]],
     ["mayorWeight", "sel", "A revealed Mayor's vote counts", "Scaled: 3 votes while more than 7 players are alive, then 2.", [["auto", "Scaled (3, then 2)"], ...rng(1, 5, x => "Always " + x)], hasMayor],
     ["mayorOnce", "bool", "The Mayor's bonus vote works only once", "Only the first vote after the Mayor reveals counts extra. After that the Mayor votes as one.", null, hasMayor],
   ]],
   ["Winning", [
     ["parity", "bool", "A killing faction wins at parity", "When it matches everyone else alive, it controls the vote."],
+    ["lastStand", "bool", "The Mafia's last stand", "When the last of the Mafia falls, they may name the town's investigator. Right, and they steal the win; wrong, and the Town wins."],
     ["showdown", "bool", "Showdown for a living Jester or Executioner", "Play one more day after a faction secures the win, so they can still pull it off."],
   ]],
   ["Running the game", [
