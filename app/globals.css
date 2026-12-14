@@ -400,3 +400,37 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .vm td { color: var(--ink); }
 .vm td.hit { font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
 .vm td.miss { color: var(--ink-2); }
+
+/* ---------- the stage screen: a TV or projector the whole table can read from across the room ---------- */
+.tv { background: var(--ground); color: var(--ink); }
+.tv-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 18px clamp(16px, 3vw, 48px); }
+.tv-top .wordmark { font-size: clamp(1.4rem, 2vw, 2rem); }
+.tv-top > .tv-dim { flex: 1; min-width: 160px; }
+.tv-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 3vw, 56px); padding: clamp(12px, 3vh, 40px) clamp(16px, 4vw, 72px) clamp(24px, 5vh, 64px); align-items: start; }
+@media (min-width: 1000px) { .tv-main { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
+.tv-stage { min-width: 0; padding-top: clamp(8px, 6vh, 90px); }
+.tv-mega { font-size: clamp(3.6rem, 11vw, 11rem); font-weight: 760; font-stretch: 76%; letter-spacing: -0.035em; line-height: 0.88; text-wrap: balance; overflow-wrap: anywhere; }
+.tv-big { font-size: clamp(2.6rem, 6.5vw, 6.5rem); font-weight: 740; font-stretch: 80%; letter-spacing: -0.03em; line-height: 0.95; text-wrap: balance; }
+.tv-kicker { font-size: clamp(0.95rem, 1.4vw, 1.4rem); font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px; }
+.tv-lead { font-size: clamp(1.25rem, 2.6vw, 2.6rem); line-height: 1.25; margin-top: clamp(14px, 2.4vh, 28px); max-width: 30ch; text-wrap: pretty; }
+.tv-sub { font-size: clamp(1rem, 1.6vw, 1.6rem); color: var(--ink-2); margin-top: 14px; max-width: 44ch; }
+.tv-dim { color: var(--ink-2); font-size: clamp(0.9rem, 1.2vw, 1.15rem); }
+.tv-label { font-size: clamp(0.85rem, 1.1vw, 1.1rem); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+.tv-code { font-size: clamp(3rem, 8vw, 8rem); font-weight: 760; letter-spacing: 0.12em; line-height: 1; margin-top: clamp(16px, 3vh, 36px); }
+.tv-join { display: flex; gap: clamp(20px, 4vw, 64px); align-items: center; flex-wrap: wrap; }
+.tv-join > div { flex: 1 1 320px; min-width: 0; }
+.tv-news { margin-top: clamp(20px, 4vh, 48px); padding-top: 18px; border-top: 2px solid color-mix(in oklab, var(--ink) 18%, transparent); }
+.tv-line { font-size: clamp(1.2rem, 2.2vw, 2.2rem); margin-top: 10px; }
+.tv-cause { color: var(--ink-2); }
+.tv-note { font-size: clamp(1rem, 1.6vw, 1.5rem); color: var(--ink-2); margin-top: 12px; }
+.tv-nominees { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.tv-nominees > span { font-size: clamp(1.2rem, 2.2vw, 2.2rem); font-weight: 650; padding: 8px 22px; border-radius: 999px; background: color-mix(in oklab, var(--ink) 12%, transparent); }
+.tv-clock { font-size: clamp(2.4rem, 6vw, 6rem); font-weight: 760; margin-top: 24px; letter-spacing: 0.02em; }
+.tv-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px 22px; margin-top: clamp(22px, 4vh, 44px); }
+.tv-role { display: flex; flex-direction: column; font-size: clamp(1rem, 1.5vw, 1.4rem); }
+.tv-role span { color: var(--ink-2); }
+.tv-role.dead b { text-decoration: line-through; }
+.tv-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.tv-panel { background: color-mix(in oklab, var(--ink) 7%, transparent); border-radius: 22px; padding: 18px 20px; }
+.tv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tv-chips .chip { font-size: clamp(0.85rem, 1.1vw, 1.05rem); height: auto; min-height: 30px; padding: 4px 12px; }
