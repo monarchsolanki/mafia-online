@@ -32,7 +32,7 @@ export const A = {
   ready: false,
   s: null as unknown as Game,
   hist: [] as { label: string; snap: string; t: number }[],
-  prefs: { sound: true, disabled: [] as string[] },
+  prefs: { sound: true, voice: false, disabled: [] as string[] },
   presets: [] as Preset[],
   customLib: [] as any[],
   groups: [] as Group[],
@@ -56,7 +56,7 @@ export function onSave(f: () => void) { afterSave.push(f); }
 
 export function boot() {
   if (A.ready) return;
-  A.prefs = Object.assign({ sound: true, disabled: [] as string[] }, LS.get(PKEY, {}));
+  A.prefs = Object.assign({ sound: true, voice: false, disabled: [] as string[] }, LS.get(PKEY, {}));
   A.presets = LS.get<Preset[]>(PRKEY, []); A.customLib = LS.get<any[]>(CRKEY, []); A.groups = LS.get<Group[]>(GKEY, []);
   const saved = LS.get<{ s?: Game; hist?: any[] } | null>(KEY, null);
   if (saved && saved.s && saved.s.v === 1) { A.s = saved.s; A.hist = saved.hist || []; A.ui.view = A.s.phase === "setup" && !A.s.players.length ? "home" : "command"; }

@@ -56,16 +56,38 @@ function Dock({ left, children }: { left?: React.ReactNode; children: React.Reac
   );
 }
 
-export function RoleChips({ pool }: { pool: Record<string, number> }) {
+export function RoleChips({ pool, onTap }: { pool: Record<string, number>; onTap?: (id: string) => void }) {
   const ids = Object.keys(pool).filter(k => pool[k] > 0);
+  const inner = (id: string, name: string, team: string) => <span className={`team ${team}`} style={{ fontSize: "inherit", color: "inherit", gap: 5 }}>{pool[id] > 1 ? `${pool[id]}× ` : ""}{name}</span>;
   return (
     <div className="row" style={{ gap: 6 }}>
-      {ids.map(id => { const r = role(id); return r ? <span key={id} className="chip"><span className={`team ${r.team}`} style={{ fontSize: "inherit", color: "inherit", gap: 5 }}>{pool[id] > 1 ? `${pool[id]}× ` : ""}{r.name}</span></span> : null; })}
+      {ids.map(id => { const r = role(id); if (!r) return null;
+        return onTap && !r.overlay ? <button key={id} className="chip tap" onClick={() => onTap(id)} aria-label={`Swap the ${r.name}`}>{inner(id, r.name, r.team)}<Icon name="swap" size="sm" /></button>
+          : <span key={id} className="chip">{inner(id, r.name, r.team)}</span>; })}
     </div>
   );
 }
 
-export function Balance({ pool }: { pool: Record<string, number> }) {
+const MOODS: [keyof ReturnType<typeof E.moodOf>, string, string][] = [
+  ["clues", "Clues", "How much the Town can learn at night"], ["danger", "Danger", "How many players can die each night"],
+  ["deception", "Deception", "Framers, disguises and roles that lie to checks"], ["wildcards", "Wildcards", "Players with their own goals"],
+];
+/** Four meters from 0 to 5: what kind of game this list makes. */
+function Mood({ pool }: { pool: Record<string, number> }) {
+  const m = E.moodOf(A.s, pool);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "8px 16px", marginTop: 14 }}>
+      {MOODS.map(([k, label, hint]) => (
+        <div key={k} title={hint} className="spread small" style={{ gap: 8 }}>
+          <span>{label}</span>
+          <span role="img" aria-label={`${label}: ${m[k]} of 5`} style={{ display: "flex", gap: 3 }}>{[1, 2, 3, 4, 5].map(i => <i key={i} style={{ width: 12, height: 8, borderRadius: 3, background: i <= m[k] ? "var(--ink)" : "color-mix(in oklab, var(--ink) 16%, transparent)" }} />)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Balance({ pool, explain }: { pool: Record<string, number>; explain?: boolean }) {
   const b = E.balanceOf(A.s, pool); const n = b.n || 1;
   const bar = (w: number, c: string) => <i style={{ display: "block", width: `${(w / n) * 100}%`, background: c, height: "100%" }} />;
   return (
@@ -77,6 +99,11 @@ export function Balance({ pool }: { pool: Record<string, number> }) {
         <span className="row" style={{ gap: 12 }}><span className="team town">Town {b.counts.town}</span><span className="team mafia">Mafia {b.counts.mafia}</span><span className="team neutral">Neutral {b.counts.neutral}</span></span>
         <b style={{ color: b.fair ? "var(--ink)" : "var(--accent)" }}>{b.label}</b>
       </div>
+      <Mood pool={pool} />
+      {explain && <details className="why" style={{ marginTop: 12 }}>
+        <summary className="small" style={{ cursor: "pointer", fontWeight: 650 }}>Why this plays the way it does</summary>
+        <ul className="small" style={{ paddingLeft: 18, margin: "8px 0 0" }}>{E.explainPool(A.s, pool).map((t, i) => <li key={i} style={{ margin: "4px 0" }}>{t}</li>)}</ul>
+      </details>}
     </div>
   );
 }
@@ -92,8 +119,8 @@ function Recommend() {
       <div className="seg" role="group" aria-label="Setup style" style={{ margin: "14px 0" }}>
         {Object.keys(E.STYLE_NAMES).map(sk => <button key={sk} onClick={() => act.recStyle(sk)} aria-pressed={st === sk}>{E.STYLE_NAMES[sk]}</button>)}
       </div>
-      <RoleChips pool={rec.pool} />
-      <Balance pool={rec.pool} />
+      <RoleChips pool={rec.pool} onTap={id => act.openSheet("swap", { id, src: "rec" })} />
+      <Balance pool={rec.pool} explain />
       <p className={st === "foryou" ? "small" : "tiny muted"} style={{ marginTop: 12 }}>{st === "foryou" ? rec.note : STYLE_HINT[st]}</p>
       {st === "basic" && rec.tuned && <p className="note" style={{ marginTop: 10 }}><Icon name="spiral" size="sm" /><span>{rec.tuned}</span></p>}
       <div className="row" style={{ marginTop: 14 }}>
@@ -210,7 +237,8 @@ function StepRoles() {
 
       <section className="section">
         <div className="section-head"><h2 className="title">Your role list</h2><span className="small num" style={{ color: diff === 0 ? "var(--ink)" : "var(--accent)", fontWeight: 650 }}>{R} of {n}{E.drunkCards(s.setup.pool) ? ` · +${E.drunkCards(s.setup.pool)} Drunk` : ""}</span></div>
-        {R ? <><RoleChips pool={s.setup.pool} /><Balance pool={s.setup.pool} /></> : <p className="small muted">Empty — add roles below or use the suggestion.</p>}
+        {R ? <><RoleChips pool={s.setup.pool} onTap={id => act.openSheet("swap", { id, src: "pool" })} /><p className="tiny muted" style={{ marginTop: 8 }}>Tap a role to swap it for another.</p><Balance pool={s.setup.pool} explain />
+          <div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={() => act.openSheet("possible")}><Icon name="book" size="sm" />Possible roles for the table</button></div></> : <p className="small muted">Empty — add roles below or use the suggestion.</p>}
         {E.setupWarnings(s).length > 0 && <div className="stack" style={{ marginTop: 14 }}>{E.setupWarnings(s).map((w, i) => <p key={i} className="note warn"><Icon name="alert" size="sm" /><span>{w}</span></p>)}</div>}
       </section>
 

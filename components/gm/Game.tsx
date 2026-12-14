@@ -14,6 +14,8 @@ import { PlayerTile, StatsStrip } from "./Players";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SCRIPT, SLOT_LABELS } from "@/lib/client/phrases";
+import { Voice } from "@/lib/client/voice";
+import { wakeLine } from "@/lib/client/script";
 const LIVE_KINDS = ["checkSus", "checkKiller", "seekMafia", "awaken", "clue", "checkRole", "checkAlign", "checkGun", "medium", "neighbours", "autopsy", "tip"];
 const NO_TARGET_LIVE = ["neighbours", "autopsy", "tip"]; // answers that need no target: shown as soon as the step opens
 
@@ -148,11 +150,22 @@ function NightConsole() {
   return (
     <>
       <PhoneWait steps={steps} />
-      <div className="spread small muted" style={{ marginBottom: 10 }}><span>{handled === steps.length ? "Every role called" : `Step ${Math.min(idx + 1, steps.length)} of ${steps.length}`} · {plural(recorded, "action")} recorded</span></div>
+      <div className="spread small muted" style={{ marginBottom: 10, gap: 10, flexWrap: "wrap" }}><span>{handled === steps.length ? "Every role called" : `Step ${Math.min(idx + 1, steps.length)} of ${steps.length}`} · {plural(recorded, "action")} recorded</span>
+        <span className="row" style={{ gap: 6 }}>
+          <button className="btn sm ghost" onClick={() => act.openSheet("script")}><Icon name="scroll" size="sm" />Tonight’s script</button>
+          {Voice.supported && <button className="btn sm ghost" onClick={act.voiceToggle} aria-pressed={!!A.prefs.voice} title="Reads each line aloud as you move through the night"><Icon name={A.prefs.voice ? "volume" : "mute"} size="sm" />Narrator {A.prefs.voice ? "on" : "off"}</button>}
+        </span>
+      </div>
       <StepStrip steps={steps} idx={idx} />
       <div key={idx} className="settle" style={{ marginTop: 26 }}>{idx >= steps.length ? <NightSummary steps={steps} /> : <StepPanel st={steps[idx]} idx={idx} total={steps.length} />}</div>
     </>
   );
+}
+
+/** Read this step's call aloud — for a host using the narrator, or anyone who wants the words said for them. */
+function SayAgain({ st }: { st: NightStep }) {
+  if (!Voice.supported) return null;
+  return <button className="iconbtn" onClick={() => act.speak(wakeLine(A.s, st))} aria-label="Read this call aloud" title="Read this call aloud" style={{ verticalAlign: "middle", marginLeft: 8 }}><Icon name="volume" size="sm" /></button>;
 }
 
 function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: number }) {
@@ -168,7 +181,7 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
   const dock = (primary: React.ReactNode, secondary: React.ReactNode) => <Dock><div className="row nowrap">{secondary}{primary}</div></Dock>;
   if (st.type === "bluff") {
     return (<>
-      <h2 className="display">{st.title}, wake up.</h2>
+      <h2 className="display">{st.title}, wake up.<SayAgain st={st} /></h2>
       <p className="lead" style={{ marginTop: 10 }}>No one alive holds this role. Call it as usual, pause a few seconds, then send them back to sleep — the table can’t tell.</p>
       {nav}
       {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
@@ -177,7 +190,7 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
   if (st.type === "faction") {
     const carrier = d.carrier ? P(d.carrier) : null; const strongUses = carrier && carrier.roleId === "strongman" ? carrier.uses.strong || 0 : 0;
     head = <>
-      <h2 className="display">{st.faction === "mafia" ? "Mafia, wake up." : "Vampires, wake up."}</h2>
+      <h2 className="display">{st.faction === "mafia" ? "Mafia, wake up." : "Vampires, wake up."}<SayAgain st={st} /></h2>
       <p className="lead" style={{ marginTop: 10 }}>{st.faction === "mafia" ? "Choose tonight’s victim, and who carries out the kill." : "Choose who to bite."}</p>
       <div className="row" style={{ marginTop: 12, gap: 6 }}>{st.actors!.map(id => <span key={id} className="chip">{E.pname(s, id)} · {role(P(id).roleId).name}</span>)}</div>
     </>;
@@ -196,7 +209,7 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
     const abs = st.abilities!; const ab = abs.find(a => a.id === d.ab) || abs[0];
     const carrying = s.actions.find(a => (a.key === "mafia" || a.key === "vampire") && a.actor === actor.id);
     head = <>
-      <h2 className="display">{r.name}, wake up.</h2>
+      <h2 className="display">{r.name}, wake up.<SayAgain st={st} /></h2>
       <p className="lead" style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}><span className="chip" style={{ alignSelf: "center" }}><Icon name={r.icon} size="sm" />{actor.name}</span>{SCRIPT[ab.kind] || "What do you do tonight?"}</p>
       {st.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is the Drunk. Record their choice as normal — it has no effect.</span></p>}
       {actor.meta.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is drunk. {E.drunkFails(s, actor.id) ? "Tonight their action fails and any answer they get is wrong — give it anyway." : "Tonight they're lucky: their action works as normal."}</span></p>}
