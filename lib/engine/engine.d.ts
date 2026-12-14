@@ -38,6 +38,8 @@ export interface Role {
   unique: boolean;
   custom?: boolean;
   appearsTown?: boolean;
+  looksGuilty?: boolean;
+  looksInnocent?: boolean;
   hiddenMember?: boolean;
 }
 
@@ -192,6 +194,10 @@ declare const Engine: {
   mayorReveal(s: Game, id: string): Game;
   guessStatus(s: Game, p: Player): { ok: boolean; why?: string };
   guess(s: Game, actorId: string, targetId: string, roleId: string): { correct?: boolean; error?: string };
+  accuseStatus(s: Game, p: Player): { ok: boolean; why?: string };
+  accuse(s: Game, actorId: string, targetId: string, roleId: string): { correct?: boolean; error?: string };
+  neighboursOf(s: Game, id: string): Player[];
+  executedOn(s: Game, day: number): Record<string, any> | null;
   voteWeight(s: Game, p: Player): number;
   canVote(s: Game, p: Player): boolean;
   mayorMultiplier(s: Game): number;

@@ -159,6 +159,22 @@ function Guess({ id }: { id: string }) {
   </>);
 }
 
+function Accuse({ id }: { id: string }) {
+  const s = A.s; const a = P(id); const poolIds = Object.keys(s.setup.pool).filter(k => s.setup.pool[k] > 0 && k !== "drunk");
+  const targets = s.players.filter(p => p.alive && p.id !== a.id);
+  const [t, setT] = useState(targets[0] ? targets[0].id : ""); const [r, setR] = useState(poolIds[0] || "");
+  return (<>
+    <Head title={`${a.name} makes an accusation`} />
+    <p className="small muted">Said out loud, in front of everyone. Right: the target’s role is exposed and their ability fails tonight. Wrong: {a.name} cannot vote today or tomorrow. Once per game.</p>
+    <label className="field" style={{ marginTop: 14 }}><span>Accused</span><select value={t} onChange={e => setT(e.target.value)}>{targets.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <label className="field" style={{ marginTop: 12 }}><span>The role they name</span><select value={r} onChange={e => setR(e.target.value)}>
+      <optgroup label="In this game’s role list">{poolIds.map(x => <option key={x} value={x}>{role(x).name}</option>)}</optgroup>
+      <optgroup label="Other roles">{E.allRoles(s).filter(x => !poolIds.includes(x.id) && x.id !== "drunk").map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>
+    </select></label>
+    <div className="row" style={{ marginTop: 16 }}><button className="btn danger" onClick={() => act.accuseGo(id, t, r)}><Icon name="gavel" />Lock in the accusation</button><button className="btn ghost" onClick={act.closeSheet}>Cancel</button></div>
+  </>);
+}
+
 function Import() {
   const [v, setV] = useState("");
   return (<>
@@ -377,6 +393,7 @@ export function SheetHost() {
       case "kill": return <Kill id={sh.id} />;
       case "setrole": return <SetRole id={sh.id} />;
       case "guess": return <Guess id={sh.id} />;
+      case "accuse": return <Accuse id={sh.id} />;
       case "import": return <Import />;
       case "copytext": return <CopyText title={sh.title} text={sh.text} />;
       case "diag": return <Diagnose d={sh.data} />;

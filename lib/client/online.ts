@@ -21,7 +21,7 @@ export function publicView(s: Game): any {
   const lastDeath = (id: string) => s.deaths.slice().reverse().find(d => d.id === id);
   const pv: any = { phase, night: s.night, day: s.day, dealt: !!s.setup.dealt,
     players: s.players.map(p => { const alive = s.phase === "setup" || p.alive || hide.has(p.id); const d = alive ? null : lastDeath(p.id);
-      return { id: p.id, name: p.name, alive, role: d && d.publicRole ? d.publicRole : null }; }) };
+      return { id: p.id, name: p.name, alive, role: d && d.publicRole ? d.publicRole : p.alive && p.fx.exposed ? E.getRole(s, p.roleId).name : null }; }) };
   if ((s.phase === "day" || s.phase === "ended") && s.lastAnnounce && s.lastAnnounce.n === s.day) {
     const a = E.dawnAnnouncement(s, s.day); const f = s.lastAnnounce.format;
     const showRole = f === "role" || f === "full", showCause = f === "cause" || f === "full";
@@ -122,7 +122,7 @@ export function playerView(s: Game, p: Player): any {
     const m = rep.messages.filter(x => x.to === p.id);
     if (m.length) v.results.push({ night: n, messages: m.map(x => x.text), roles: m.find(x => x.roles) ? { subject: m.find(x => x.roles)!.subject, list: m.find(x => x.roles)!.roles } : null });
   }
-  if (s.phase === "day") v.today = { mute: p.fx.blackmailed === s.day, noVote: p.fx.silenced === s.day };
+  if (s.phase === "day") v.today = { mute: p.fx.blackmailed === s.day, noVote: E.isSilenced(s, p), why: p.fx.silenced === s.day ? "silenced" : E.isSilenced(s, p) ? "accused" : "" };
   const night = phoneNight(s, p); if (night) v.night = night;
   const chat = phoneChat(s, p); if (chat) v.chat = chat;
   return v;

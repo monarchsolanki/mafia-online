@@ -36,7 +36,8 @@ export function RolesView() {
 
 export function RoleSheet({ id }: { id: string }) {
   const s = A.s; const r = E.getRole(s, id); if (!r) return null;
-  const sus = r.custom && typeof r.sus === "boolean" ? r.sus : id === "godfather" ? !s.config.godfatherInnocent : r.team === "solo" || r.team === "vampire" ? s.config.nkSuspicious : r.team === "mafia";
+  const sus = r.custom && typeof r.sus === "boolean" ? r.sus : r.looksGuilty ? true : r.looksInnocent ? false : id === "godfather" ? !s.config.godfatherInnocent : r.team === "solo" || r.team === "vampire" ? s.config.nkSuspicious : r.team === "mafia";
+  const killer = r.custom && typeof r.sus === "boolean" ? r.sus : r.looksGuilty ? true : r.looksInnocent ? false : sus || r.team === "solo" || r.team === "vampire";
   const off = A.prefs.disabled.includes(id);
   const inUse = s.players.some(p => p.roleId === id) || (s.setup.pool[id] || 0) > 0;
   return (
@@ -50,9 +51,10 @@ export function RoleSheet({ id }: { id: string }) {
       <h3 className="label" style={{ marginTop: 18 }}>Under investigation</h3>
       <div className="small muted stack" style={{ marginTop: 6, gap: 4 }}>
         <span>Police: {sus ? "thumbs up" : "thumbs down"}{id === "werewolf" && sus ? " (only on full moons)" : ""}</span>
-        <span>Investigator: listed among four roles from this game, {E.evilRole(r) ? "as the only evil role — the other three are Town or Neutral" : "sometimes alongside one evil role as a decoy (never more than one)"}</span>
-        <span>Gunsmith: {r.gun ? "carries a weapon" : "unarmed"}</span>
-        <span>Mafia Investigator: {r.appearsTown ? "Town" : teamName(r.team)}</span>
+        <span>Marshal: {killer ? "thumbs up" : "thumbs down"}</span>
+        <span>Investigator: {r.looksGuilty ? "shown as an evil role from this game, never as themselves" : r.looksInnocent ? "shown as a good role from this game (a Villager when there is one)" : <>listed among four roles from this game, {E.evilRole(r) ? "as the only evil role — the other three are Town or Neutral" : "sometimes alongside one evil role as a decoy (never more than one)"}</>}</span>
+        <span>Gunsmith: {r.looksGuilty ? "carries a weapon" : r.looksInnocent ? "unarmed" : r.gun ? "carries a weapon" : "unarmed"}</span>
+        <span>Mafia Investigator: {r.looksGuilty ? "Mafia" : r.looksInnocent || r.appearsTown ? "Town" : teamName(r.team)}</span>
         <span>Night defense: {DEF_NAMES[r.def || 0]}{r.rbImmune ? " · cannot be roleblocked" : ""}{r.ctrlImmune ? " · cannot be controlled" : ""}{r.trImmune ? " · cannot be transported" : ""}</span>
       </div>
       <div className="toggle" style={{ marginTop: 10 }}><div className="grow"><b id="rt-l">Use in suggestions</b><span>Off keeps this role out of suggested setups. You can still add it by hand.</span></div><button className="switch" role="switch" aria-checked={!off} aria-labelledby="rt-l" onClick={() => act.roleToggle(id)} /></div>
