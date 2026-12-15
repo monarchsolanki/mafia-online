@@ -4,17 +4,20 @@
 // Custom roles (made on this device) also carry their text, in a base64 `c=` part, since other phones don't have them.
 import E from "@/lib/engine/engine";
 import type { Game, Role } from "@/lib/engine/engine";
+import { ICONS } from "./icons";
 
 export interface SheetRole { id: string; name: string; team: string; icon: string; short: string; desc: string; winText: string; abilities: string[]; custom?: boolean }
 export interface Sheet { roles: SheetRole[]; rules: string[]; all: boolean }
 
 const ID = /^[A-Za-z0-9_-]{1,48}$/;
+const own = (o: unknown, k: string) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // never "constructor", "__proto__"…
 type Rules = Record<string, string>;
 
 /** The settings that change how a game plays for everyone at the table, as short codes. */
 function ruleCodes(s: Game, ids: string[]): Rules {
   const c = s.config; const has = (id: string) => ids.includes(id); const h: Rules = {};
   h.vm = c.voteMode === "trial" ? "trial" : c.voteThreshold === "majority" ? "majority" : "most";
+  if (c.voteMode === "trial" && c.voteThreshold === "majority") h.th = "maj"; // a guilty verdict then needs more than half of every vote
   h.tie = ["random", "host", "revote"].includes(c.voteTie) ? c.voteTie : "none";
   h.rd = c.revealOnDeath ? "1" : "0";
   if (c.ghostVotes) h.gv = "1";
@@ -29,6 +32,7 @@ function ruleCodes(s: Game, ids: string[]): Rules {
 export function ruleLines(h: Rules): string[] {
   const out: string[] = [];
   if (h.vm === "trial") out.push("The town puts one player on trial at a time; everyone votes guilty or innocent.");
+  if (h.vm === "trial" && h.th === "maj") out.push("A guilty verdict needs more than half of all the votes, not just more guilty than innocent.");
   else if (h.vm === "majority") out.push("An execution needs a majority of the votes.");
   else if (h.vm === "most") out.push("The player with the most votes is executed.");
   if (h.tie === "none") out.push("A tied vote means nobody is executed.");
@@ -79,10 +83,10 @@ export function readSheet(hash: string): Sheet | null {
   for (const id of parts.r.split(".").slice(0, 80)) {
     if (!ID.test(id) || seen.has(id)) continue; seen.add(id);
     const r = E.getRole(s, id) as Role | null;
-    if (r) { roles.push(cardOf(r, s)); continue; }
-    const c = custom[id]; if (!c || typeof c !== "object") continue;
+    if (r && r.id === id) { roles.push(cardOf(r, s)); continue; }
+    const c = own(custom, id) ? custom[id] : null; if (!c || typeof c !== "object") continue;
     const team = ["town", "mafia", "neutral", "cult", "vampire", "solo"].includes(c.t) ? c.t : "neutral";
-    roles.push({ id, name: clip(c.n, 40) || "Custom role", team, icon: clip(c.i, 24) || "user", short: clip(c.s, 200), desc: clip(c.d, 600), winText: clip(c.w, 200), abilities: [], custom: true });
+    roles.push({ id, name: clip(c.n, 40) || "Custom role", team, icon: own(ICONS, clip(c.i, 24)) ? clip(c.i, 24) : "user", short: clip(c.s, 200), desc: clip(c.d, 600), winText: clip(c.w, 200), abilities: [], custom: true });
   }
   const h: Rules = {};
   for (const kv of (parts.h || "").split(".")) { const i = kv.indexOf("-"); if (i > 0) h[kv.slice(0, i)] = kv.slice(i + 1).slice(0, 12); }

@@ -60,7 +60,7 @@ export interface GameEvent { t: number; ph: string; type: string; text: string; 
 export interface Death { id: string; ph: string; cause: string; killers: string[]; role: string; team: Team; publicRole: string | null; cleaned?: boolean; triggers: string[]; execution?: boolean }
 export interface Message { to: string; text: string; tag: string; about?: string; pointed?: string; roles?: { id: string; name: string }[]; subject?: string; newRole?: string }
 /** A role change mid-game. `night` is set when it happened while a night resolved: the player learns it with that night's results. */
-export interface RoleNews { key: string; pid: string; from: string; fromTeam: Team; fromUses: Record<string, number>; fromFake: string | null; to: string; toFake: string | null; text: string; night: number | null; ph: string; told?: boolean }
+export interface RoleNews { key: string; pid: string; from: string; fromTeam: Team; fromUses: Record<string, number>; fromMeta?: Record<string, any>; fromFake: string | null; to: string; toFake: string | null; text: string; night: number | null; ph: string; told?: boolean }
 export interface Report {
   night: number; deaths: Death[]; saves: { target: string; by: string | null; how: string; attacker?: string; cause: string }[];
   messages: Message[]; lines: string[]; publicNotes: string[]; visits: { from: string; to: string; kind: string }[]; cancelled: { actor: string; kind: string; why: string }[]; why?: string[];

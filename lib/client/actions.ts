@@ -180,7 +180,8 @@ export async function shareCards() {
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Link copied — paste it into your group chat"); return; } catch { /* fall through */ }
   openSheet("copytext", { title: "Possible roles", text: `${text} ${url}` });
 }
-export function openCards() { const w = window.open(rolesLink(), "_blank", "noopener"); if (!w) location.href = rolesLink(); }
+// (no "noopener" feature here: with it window.open always returns null, so there'd be no telling a blocked pop-up from an open one)
+export function openCards() { const url = rolesLink(); const w = window.open(url, "_blank"); if (w) { try { w.opener = null; } catch { /* already detached */ } } else location.href = url; }
 export async function sharePossible() {
   const text = possibleText();
   try { if (navigator.share) { await navigator.share({ title: "Roles that might be in play", text }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }
@@ -273,7 +274,10 @@ export function quietStep(st?: NightStep): boolean {
   return !(st.abilities || []).some(a => a.ok);
 }
 let autoT: ReturnType<typeof setTimeout> | null = null;
-function stopAuto() { if (autoT) clearTimeout(autoT); autoT = null; A.ui.autoNext = null; }
+let autoGen = 0; // bumped whenever the host takes over, so a reading that was already under way can't start a pause afterwards
+function stopAuto() { autoGen++; if (autoT) clearTimeout(autoT); autoT = null; A.ui.autoNext = null; }
+/** Read `text`, then start the pause on the quiet step `key` — unless the host has moved on or taken over meanwhile. */
+function chainAuto(text: string, key: string) { const g = autoGen; A.ui.autoNext = { key, at: null }; Voice.say(text, () => { if (g === autoGen) armAuto(key); }); }
 /** Waits as long as a real call would (and not always the same, so nobody can time it), then sends the role back to sleep. */
 function armAuto(key: string) {
   const cur = nightCurrent(); if (!A.prefs.voice || A.s.phase !== "night" || !cur || cur.key !== key || !quietStep(cur)) { if (A.ui.autoNext) { A.ui.autoNext = null; emit(); } return; }
@@ -289,10 +293,16 @@ export function autoHold() { stopAuto(); emit(); }
 /** Reads the line for moving to `next`; on a quiet step the narrator then moves on by itself. */
 function narrateStep(line: string, next?: NightStep) {
   stopAuto(); if (!A.prefs.voice) return;
-  if (next && quietStep(next)) { A.ui.autoNext = { key: next.key, at: null }; Voice.say(line, () => armAuto(next.key)); }
+  if (next && quietStep(next)) chainAuto(line, next.key);
   else Voice.say(line);
 }
-export function speak(text: string) { Sound.unlock(); Voice.say(text); }
+/** Read something aloud on request (the speaker buttons). On a quiet step the narrator still moves on afterwards: reading the call
+ *  again starts the pause over instead of leaving the step stuck. */
+export function speak(text: string) {
+  Sound.unlock(); const a = A.ui.autoNext; const cur = nightCurrent();
+  if (a && cur && a.key === cur.key && A.s.phase === "night" && A.prefs.voice) { const key = a.key; stopAuto(); chainAuto(text, key); emit(); return; }
+  Voice.say(text);
+}
 export function voiceToggle() {
   A.prefs.voice = !A.prefs.voice; savePrefs(); emit();
   if (A.prefs.voice) Voice.say("The narrator is on."); else { stopAuto(); Voice.stop(); emit(); }
