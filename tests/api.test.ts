@@ -171,7 +171,7 @@ function roomSuite(label: string, makeStore: () => Store) {
     await expectErr(call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c1.pin }), 423);
   });
 
-  test(`${label}: rooms — the stage screen sees only the public view, with the host's key`, async () => {
+  test(`${label}: rooms — the stage screen sees only the public view, opened by the room code (a TV remote types it)`, async () => {
     const store = makeStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
     const { code, hostSecret } = await call("POST", { action: "create" });
@@ -181,13 +181,12 @@ function roomSuite(label: string, makeStore: () => Store) {
     const { key } = await call("POST", { action: "stageLink" }, { code, hostSecret });
     expect(key).toMatch(/^[0-9a-f]{24}$/);
     expect((await call("POST", { action: "stageLink" }, { code, hostSecret })).key).toBe(key); // stable for the room
-    await expectErr(call("GET", { action: "stage", code }), 403);
-    await expectErr(call("GET", { action: "stage", code, key: key.replace(/.$/, (c: string) => (c === "0" ? "1" : "0")) }), 403);
-    const st = await call("GET", { action: "stage", code: code.toLowerCase(), key });
-    expect(st.publicView).toEqual({ phase: "night", night: 2 });
-    expect(st.seats).toEqual([{ id: "p1", name: "Priya", joined: true }, { id: "p2", name: "Rahul", joined: false }]);
-    expect(JSON.stringify(st)).not.toMatch(/Godfather|token|hash/);
-    await expectErr(call("GET", { action: "stage", code: "ZZZZZ", key }), 404);
+    for (const st of [await call("GET", { action: "stage", code: code.toLowerCase() }), await call("GET", { action: "stage", code, key }), await call("GET", { action: "stage", code, key: "an-old-or-wrong-key" })]) {
+      expect(st.publicView).toEqual({ phase: "night", night: 2 });
+      expect(st.seats).toEqual([{ id: "p1", name: "Priya", joined: true }, { id: "p2", name: "Rahul", joined: false }]);
+      expect(JSON.stringify(st)).not.toMatch(/Godfather|token|hash/);
+    }
+    await expectErr(call("GET", { action: "stage", code: "ZZZZZ" }), 404);
   });
 
   test(`${label}: rooms — night choices from phones and the faction chat`, async () => {

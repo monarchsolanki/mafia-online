@@ -192,11 +192,11 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       return { key: stageKey(room.host_hash) };
     }
     case "stage": {
-      // The TV screen: only what every phone already sees (the public view and who has joined), for whoever holds the host's stage key.
+      // The TV screen: only what every phone already sees (the public view and who has joined), so the room code alone opens it —
+      // typed on a TV remote at /tv. Older links still carry the host's stage key; it is no longer needed.
       const code = cleanCode(q.code);
       const room = await store.getRoom(code);
       if (!room) fail(404, "room-gone");
-      if (!sameText(q.key, stageKey(room!.host_hash))) fail(403, "This screen link is not valid for this room. Open a fresh one from the Game Master's phone.");
       const seats = await store.listSeats(code);
       return { code, version: room!.version, publicView: room!.public_view || {}, seats: seats.map(s => ({ id: s.seat_id, name: s.name, joined: !!s.token_hash })), now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null };
     }

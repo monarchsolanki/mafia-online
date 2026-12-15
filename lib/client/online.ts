@@ -16,6 +16,13 @@ function hiddenAtDawn(s: Game): Set<string> {
   if (s.phase !== "dawn") return new Set();
   return new Set(s.deaths.filter(d => d.ph === "N" + s.night || d.ph === "D" + s.night).map(d => d.id));
 }
+/** What the TV needs to draw a role's picture — only ever for a role that is already public. */
+function artOf(s: Game, roleId: string | null | undefined): { id: string; team: string; icon: string; custom?: true } | null {
+  const r: any = roleId ? E.getRole(s, roleId) : null; if (!r) return null;
+  const art: { id: string; team: string; icon: string; custom?: true } = { id: String(r.id), team: String(r.team || "neutral"), icon: String(r.icon || "user") };
+  if (!Object.prototype.hasOwnProperty.call(E.LIBMAP, r.id)) art.custom = true; // a custom role never takes a built-in role's uploaded picture
+  return art;
+}
 export function publicView(s: Game): any {
   const phase = s.phase === "reveal-done" || s.phase === "dawn" ? "night" : s.phase;
   const hide = hiddenAtDawn(s);
@@ -24,10 +31,10 @@ export function publicView(s: Game): any {
     players: s.players.map(p => { const alive = s.phase === "setup" || p.alive || hide.has(p.id); const d = alive ? null : lastDeath(p.id);
       return { id: p.id, name: p.name, alive, role: d && d.publicRole ? d.publicRole : p.alive && p.fx.exposed ? E.getRole(s, p.roleId).name : null }; }) };
   if ((s.phase === "day" || s.phase === "ended") && s.lastAnnounce && s.lastAnnounce.n === s.day) {
-    const a = E.dawnAnnouncement(s, s.day); const f = s.lastAnnounce.format;
+    const a = E.dawnAnnouncement(s, s.day); const f = s.lastAnnounce.format; const recs: any[] = (s.reports[s.day] && s.reports[s.day].deaths) || [];
     const showRole = f === "role" || f === "full", showCause = f === "cause" || f === "full";
     pv.announce = { day: s.day, custom: f === "custom" ? String(s.lastAnnounce.custom || "").slice(0, 600) : null,
-      deaths: a.deaths.map(d => ({ name: d.name, role: showRole && !d.cleaned ? d.role : null, hidden: showRole && d.cleaned, cause: showCause ? d.cause : null })), notes: a.notes };
+      deaths: a.deaths.map((d, i) => { const role = showRole && !d.cleaned ? d.role : null; return { name: d.name, role, hidden: showRole && d.cleaned, cause: showCause ? d.cause : null, art: role && recs[i] ? artOf(s, recs[i].role) : null }; }), notes: a.notes };
   }
   if (s.phase === "day") pv.notes = s.publicNotes.filter(n => n.ph === "D" + s.day).map(n => n.text);
   const ds = s.dayState;
@@ -46,7 +53,7 @@ export function publicView(s: Game): any {
     pv.voteResult = r.type === "execute" ? (r.spared ? `${E.pname(s, r.target)} was voted out — but survived as the Prince.` : `${E.pname(s, r.target)} was executed.`) : (r.reason || "Nobody was executed.");
     if (r.type === "execute") {
       const d = s.deaths.slice().reverse().find(x => x.id === r.target && x.execution);
-      pv.execution = { key: `D${s.day}`, name: E.pname(s, r.target), spared: !!r.spared, role: d && d.publicRole ? d.publicRole : null, hidden: !!(d && s.config.revealOnDeath && d.cleaned) };
+      pv.execution = { key: `D${s.day}`, name: E.pname(s, r.target), spared: !!r.spared, role: d && d.publicRole ? d.publicRole : null, hidden: !!(d && s.config.revealOnDeath && d.cleaned), art: d && d.publicRole ? artOf(s, d.role) : null };
     }
   }
   // vote drama: the locked ballots, and the accused's last words while they run
@@ -54,10 +61,10 @@ export function publicView(s: Game): any {
   // `left` is measured on this device at send time, so phones never compare clocks with the Game Master's
   if (s.phase === "day" && ds && ds.lastWords && !ds.done) pv.lastWords = { target: ds.lastWords.target, name: E.pname(s, ds.lastWords.target), endsAt: ds.lastWords.endsAt, total: ds.lastWords.total, left: Math.max(0, ds.lastWords.endsAt - Date.now()) };
   // the possible-roles list, when the host shares it: names and teams only — which ones are decoys never leaves the host's device
-  if (s.config.shareRoles && s.setup.dealt && s.phase !== "ended") { pv.possible = E.possibleRoles(s, s.setup.decoys || 0).map(r => ({ name: r.name, team: r.team, short: r.short })); pv.possibleLink = sheetPath(s); }
+  if (s.config.shareRoles && s.setup.dealt && s.phase !== "ended") { pv.possible = E.possibleRoles(s, s.setup.decoys || 0).map(r => ({ id: r.id, name: r.name, team: r.team, icon: r.icon, short: r.short })); pv.possibleLink = sheetPath(s); }
   if (s.phase === "ended" && s.result) pv.result = { factionName: s.result.factionName, faction: s.result.faction, reason: s.result.reason,
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
-    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk })), story: E.story(s), matrix: voteMatrix(s, true) };
+    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), matrix: voteMatrix(s, true) };
   return pv;
 }
 /* ---------- night choices and the faction chat, as each phone may see them ---------- */
@@ -161,11 +168,10 @@ export const Online = {
   pushT: null as ReturnType<typeof setTimeout> | null, pollT: null as ReturnType<typeof setInterval> | null,
   lastSent: "", applied: {} as Record<string, string>, err: "", busy: false, checking: false, started: false,
   link() { return `${location.origin}/play?room=${this.room!.code}`; },
-  /** The TV screen's link. The key comes from the server (derived from this room's host secret) and is kept with the room. */
+  /** The TV screen's link: the room code alone opens it (it shows only what every phone sees). On a TV, /tv takes the code by remote. */
   async stageLink(): Promise<string> {
-    const r = this.room as { code: string; hostSecret: string; stageKey?: string } | null; if (!r) throw new Error("Open an online room first.");
-    if (!r.stageKey) { const j = await this.api("stageLink", { code: r.code, hostSecret: r.hostSecret }); r.stageKey = j.key; LS.set(OKEY, r); }
-    return `${location.origin}/stage?room=${r.code}&key=${r.stageKey}`;
+    const r = this.room; if (!r) throw new Error("Open an online room first.");
+    return `${location.origin}/stage?room=${r.code}`;
   },
   async api(action: string, body?: Record<string, unknown>) {
     let r: Response;
