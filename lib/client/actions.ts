@@ -373,10 +373,26 @@ export function promptSkip(qid: string) { cmd("Skip prompt", s => E.resolvePromp
 /* ---------- dawn ---------- */
 export function showPrivate(pid: string) {
   const N = A.s.night; const rep = A.s.reports[N];
-  A.ui.overlay = { type: "private", pid, messages: rep.messages.filter(m => m.to === pid), title: `Night ${N}`, stage: "pass", after: () => { A.ui.delivered[N + ":" + pid] = true; emit(); } };
+  const changed = (A.s.roleNews || []).filter(r => r.pid === pid && r.night === N).map(r => r.key);
+  A.ui.overlay = { type: "private", pid, messages: rep.messages.filter(m => m.to === pid), title: `Night ${N}`, stage: "pass", after: () => { A.ui.delivered[N + ":" + pid] = true; if (changed.length) markRoleTold(changed); else emit(); } };
   A.ui.sheet = null; emit();
 }
-export function markDelivered(k: string) { A.ui.delivered[k] = !A.ui.delivered[k]; emit(); }
+export function markDelivered(k: string) {
+  A.ui.delivered[k] = !A.ui.delivered[k];
+  const [n, pid] = k.split(":"); const keys = (A.s.roleNews || []).filter(r => r.pid === pid && String(r.night) === n).map(r => r.key);
+  if (keys.length) markRoleTold(keys, A.ui.delivered[k]); else emit();
+}
+/* ---------- role changes ---------- */
+/** Role changes made outside a night (a promotion after an execution, a Game Master's change) that the player has not been shown yet.
+ *  A night's changes are shown with that dawn's private results instead. */
+export function roleNewsDue() { return (A.s.roleNews || []).filter(r => r.night == null && !r.told && (P(r.pid) || { alive: false }).alive); }
+export function markRoleTold(keys: string[], on = true) { setupMut(s => { for (const r of s.roleNews || []) if (keys.includes(r.key)) r.told = on; }); }
+/** Pass the phone to the player: their new role card, behind the usual hold-to-read screen. */
+export function showRoleNews(key: string) {
+  const r = (A.s.roleNews || []).find(x => x.key === key); if (!r) return;
+  A.ui.overlay = { type: "private", pid: r.pid, messages: [{ to: r.pid, text: r.text, tag: "status", newRole: r.to }], title: "", heading: "Your role has changed.", passLine: "Your role has changed. Hold to see your new role.", stage: "pass", after: () => markRoleTold([key]) };
+  A.ui.sheet = null; emit();
+}
 export function defaultFormat() { const c = A.s.config; return c.revealOnDeath && c.showCause ? "full" : c.revealOnDeath ? "role" : c.showCause ? "cause" : "name"; }
 export function startDay() {
   const N = A.s.night; const fmt = A.ui.annFormat || defaultFormat();

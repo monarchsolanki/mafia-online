@@ -13,7 +13,7 @@ import { haptic } from "@/lib/client/sound";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const PKEY = "omerta.player.v1", SEENKEY = "omerta.player.seen.v1", SCENEKEY = "omerta.player.scenes.v1";
+const PKEY = "omerta.player.v1", SEENKEY = "omerta.player.seen.v1", SCENEKEY = "omerta.player.scenes.v1", ROLESEEN = "omerta.player.roles.v1";
 const LS = {
   get<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or blocked */ } },
@@ -26,7 +26,7 @@ type Me = { code: string; seat: string; token: string; name: string; pin?: strin
 type Scene = { kind: "announce" | "votes" | "execution" | "win"; key: string };
 const S = {
   v: 0, cfg: null as any, me: null as Me | null, data: null as any, stage: "loading" as "loading" | "join" | "pick" | "play",
-  err: "", code: "", seats: null as any[] | null, pending: null as any, busy: false, reveal: null as null | "card" | "results",
+  err: "", code: "", seats: null as any[] | null, pending: null as any, busy: false, reveal: null as null | "card" | "results" | "change", changed: null as any,
   lw: null as null | { key: string; end: number }, // the last-words deadline on this phone's own clock
   bt: null as null | { key: string; end: number }, // the ballot deadline, the same way
   toast: "", sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null, pollT: null as ReturnType<typeof setInterval> | null,
@@ -85,6 +85,8 @@ async function rejoin(seat: { id: string; name: string }, pin: string) {
   S.busy = false; emit();
 }
 function seenScenes(): string[] { return LS.get<string[]>(SCENEKEY, []); }
+/** Role changes this phone has not shown yet (an Amnesiac's new role, a recruit, a promotion…). */
+function freshRoles(view: any): any[] { const seen = LS.get<string[]>(ROLESEEN, []); return (view.roleNews || []).filter((r: any) => !seen.includes(`${S.me!.code}:${r.key}`)); }
 function markScene(key: string) { LS.set(SCENEKEY, seenScenes().concat(key).slice(-40)); }
 /** Announcements play once per phone: the morning's deaths, an execution, the end of the game. */
 function nextScene(j: any): Scene | null {
@@ -108,6 +110,7 @@ async function load(markSeen?: boolean) {
     const before = prev ? JSON.stringify(prev.view.results || []) : null;
     S.data = j; S.err = "";
     if (before !== null && JSON.stringify(j.view.results || []) !== before && (j.view.results || []).length) haptic([60, 60, 60]);
+    if (prev && freshRoles(j.view).some((r: any) => !(prev.view.roleNews || []).some((o: any) => o.key === r.key))) haptic([80, 40, 80, 40, 160]);
     if (prev && prev.view.alive && !j.view.alive) haptic([100, 50, 100, 50, 200]);
     if (prev && prev.view.night && !j.view.night) S.sending = "";
     // last words follow the vote: once they start, the ballots count as seen
@@ -162,9 +165,10 @@ async function sendChat(body: string): Promise<boolean> {
   try { const j = await api("chat", { method: "POST", body: Object.assign(auth(), { body }) }); S.data.chat = j.chat; ping("chat"); emit(); return true; }
   catch (e: any) { toast(e.message); return false; }
 }
-function reveal(which: "card" | "results") {
-  S.reveal = which; haptic(which === "card" ? [40, 30, 40] : 30); emit();
+function reveal(which: "card" | "results" | "change") {
+  S.reveal = which; haptic(which === "results" ? 30 : [40, 30, 40]); emit();
   if (which === "card") load(true).then(() => ping("player"));
+  if (which === "change" && S.data) { const keys = freshRoles(S.data.view).map((r: any) => `${S.me!.code}:${r.key}`); S.changed = (S.data.view.roleNews || []).slice(-1)[0] || null; LS.set(ROLESEEN, LS.get<string[]>(ROLESEEN, []).concat(keys).slice(-40)); }
   if (which === "results" && S.data) { const r = S.data.view.results || []; if (r[0]) LS.set(SEENKEY, { code: S.me!.code, night: r[0].night }); }
 }
 
@@ -404,15 +408,29 @@ function Secrets() {
   const me = S.data.view; const r: any[] = me.results || [];
   const seen = LS.get<{ code?: string; night?: number }>(SEENKEY, {}); const fresh = r.length > 0 && !(seen.code === S.me!.code && (seen.night || 0) >= r[0].night);
   if (!me.card && !r.length) return null;
+  const changed = me.card ? freshRoles(me) : [];
   return (
     <section className="section stack">
-      {me.card && <div className="secret"><div className="grow"><b>Your role</b><span>Shield your screen, then hold.</span></div><div style={{ width: 150 }}><Hold label="Hold to see" ms={500} onDone={() => reveal("card")} /></div></div>}
+      {changed.length > 0 ? <div className="secret changed" role="status"><div className="grow"><b>Your role has changed<span className="chip solid" style={{ marginLeft: 8, height: 22 }}>New</span></b><span>Shield your screen, then hold to see your new role.</span></div><div style={{ width: 150 }}><Hold label="Hold to see" ms={500} onDone={() => reveal("change")} /></div></div>
+        : me.card && <div className="secret"><div className="grow"><b>Your role</b><span>Shield your screen, then hold.</span></div><div style={{ width: 150 }}><Hold label="Hold to see" ms={500} onDone={() => reveal("card")} /></div></div>}
       {r.length > 0 && <div className="secret"><div className="grow"><b>Private results{fresh && <span className="chip solid" style={{ marginLeft: 8, height: 22 }}>New</span>}</b><span>Only for you.</span></div><div style={{ width: 150 }}><Hold label="Hold to read" ms={500} onDone={() => reveal("results")} /></div></div>}
     </section>
   );
 }
 function RevealStage() {
   const me = S.data.view; const hide = () => { S.reveal = null; emit(); };
+  if (S.reveal === "change" && me.card) { const c = S.changed; return (
+    <div className="stage" role="dialog" aria-modal="true" aria-label="Your new role">
+      <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: "4vh" }}>
+        {c && <p className="kick">{c.from} → {c.to}</p>}
+        <h2 className="display develop">Your role has changed.</h2>
+        {c && <p className="title" style={{ fontWeight: 560 }}>{c.text}</p>}
+        <div className="newrole"><p className="label">Your new role</p><RoleCard c={me.card} /></div>
+        <AutoHide ms={60000} />
+      </div>
+      <div className="stage-foot"><button className="btn block primary" onClick={hide}><Icon name="eyeoff" />Hide</button></div>
+    </div>
+  ); }
   if (S.reveal === "card" && me.card) return (
     <div className="stage" role="dialog" aria-modal="true" aria-label="Your role">
       <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: "4vh" }}><RoleCard c={me.card} /><AutoHide /></div>
