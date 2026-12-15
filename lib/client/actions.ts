@@ -364,6 +364,13 @@ export function draftTarget(v: string) {
   else { const i = d.targets.indexOf(v); if (i >= 0) d.targets.splice(i, 1); else if (d.targets.length < 2) d.targets.push(v); else d.targets = [d.targets[0], v]; }
   Sound.tick(); emit();
 }
+/** The night drop-downs: put a player in one slot (0 or 1). Changing the first player clears a clash in the second; clearing it clears both. */
+export function draftSet(i: number, v: string) {
+  const d = A.ui.draft; if (!d) return; const t: string[] = d.targets.slice();
+  if (i === 0) d.targets = v ? [v, ...(t[1] && t[1] !== v ? [t[1]] : [])] : [];
+  else d.targets = t[0] ? (v ? [t[0], v] : [t[0]]) : [];
+  Sound.tick(); emit();
+}
 export function nightConfirm() {
   const st = nightCurrent(); const d = A.ui.draft; if (!st || !d) return; const N = A.s.night;
   const act = st.type === "faction" ? { key: st.key, actor: d.carrier, ab: st.kind!, targets: d.targets.slice(0, 1), opts: { strong: !!d.opts.strong } }
