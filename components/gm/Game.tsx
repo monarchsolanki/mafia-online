@@ -71,60 +71,58 @@ function Prompts() {
   })}</>;
 }
 
-/* ---------- night ---------- */
-function TargetGrid({ actorId, abId, d, max = 1, kind = "" }: { actorId: string; abId: string; d: any; max?: number; kind?: string }) {
-  const s = A.s;
-  const lt = E.legalTargets(s, actorId, abId, max > 1 ? (d.targets.length >= max ? max - 1 : d.targets.length) : 0, d.targets[0]);
-  const labels = SLOT_LABELS[kind];
+/* ---------- night: one step at a time, names picked from a drop-down ---------- */
+type Opt = { id: string; name: string; off?: boolean; why?: string };
+
+/** A big drop-down field. Familiar on every phone (a list on Android, a picker on iPhone); the chosen name reads large. */
+function Pick({ label, value, options, onPick, placeholder = "Choose a player", disabled = false }: { label: string; value: string; options: Opt[]; onPick: (id: string) => void; placeholder?: string; disabled?: boolean }) {
+  const opts = value && !options.some(o => o.id === value) ? [{ id: value, name: E.pname(A.s, value) }, ...options] : options;
   return (
-    <>
-      {max > 1 && <p className="small muted" style={{ marginBottom: 10 }}>{labels ? <>Tap the <b>{labels[Math.min(d.targets.length, 1)].toLowerCase()}</b>{d.targets.length >= 2 ? " (tap a chosen player to remove them)" : ""}.</> : "Choose two players."}</p>}
-      <div className="targets">
-        {lt.map(t => { const p = P(t.id); const sel = d.targets.indexOf(t.id); const pressed = sel >= 0;
-          return (
-            <button key={t.id} className="tgt" onClick={() => act.draftTarget(t.id)} aria-pressed={pressed} disabled={!t.ok && !pressed}>
-              <span className="nm">{p.name}{!t.ok && t.why && <span className="why">{t.why}</span>}</span>
-              {pressed && max > 1 && <span className="tag">{labels ? labels[sel].split(" ")[0] : sel + 1}</span>}
-            </button>); })}
-      </div>
-    </>
+    <label className="pick">
+      <span className="label">{label}</span>
+      <select value={value || ""} onChange={e => onPick(e.target.value)} disabled={disabled} className={value ? "" : "empty"}>
+        <option value="">{placeholder}</option>
+        {opts.map(o => <option key={o.id} value={o.id} disabled={!!o.off && o.id !== value}>{o.name}{o.off && o.why ? ` (${o.why.toLowerCase()})` : ""}</option>)}
+      </select>
+    </label>
   );
+}
+
+const HIDE_WHY = ["Dead", "Alive", "Teammate", "Cannot target self", "Cannot control self", "Already chosen"];
+/** Who this ability may pick, without the dead (or, for an ability on the dead, without the living): they would only be noise. */
+function targetOpts(actorId: string, abId: string, slot: number, first?: string): Opt[] {
+  return E.legalTargets(A.s, actorId, abId, slot, first).filter((t: any) => !HIDE_WHY.includes(t.why))
+    .map((t: any) => ({ id: t.id, name: E.pname(A.s, t.id), off: !t.ok, why: t.why }));
+}
+
+function TargetPick({ actorId, abId, d, two = false, kind = "", label }: { actorId: string; abId: string; d: any; two?: boolean; kind?: string; label?: string }) {
+  if (!two) return <Pick label={label || "Target"} value={d.targets[0] || ""} options={targetOpts(actorId, abId, 0)} onPick={v => act.draftSet(0, v)} />;
+  const L = SLOT_LABELS[kind] || ["First player", "Second player"];
+  return (<>
+    <Pick label={L[0]} value={d.targets[0] || ""} options={targetOpts(actorId, abId, 0)} onPick={v => act.draftSet(0, v)} />
+    <Pick label={L[1]} value={d.targets[1] || ""} options={targetOpts(actorId, abId, 1, d.targets[0])} onPick={v => act.draftSet(1, v)} disabled={!d.targets[0]} placeholder={d.targets[0] ? "Choose a player" : "Choose the first one above"} />
+  </>);
 }
 
 function LiveAnswer({ actorId, ab, d }: { actorId: string; ab: any; d: any }) {
   const s = A.s; const actor = P(actorId); let pv;
   try { pv = E.previewResult(s, { key: actorId, actor: actorId, ab: ab.id, targets: d.targets.slice(), opts: {} }); } catch { return null; }
-  if (pv.blocked) return <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{actor.name} gets no answer tonight — {pv.blocked === "jailed" ? "they are in jail" : pv.blocked === "roleblocked" ? "they were roleblocked" : "their action is cancelled"}. Wake them anyway, but give no signal.</span></p>;
+  if (pv.blocked) return <p className="note warn" style={{ marginTop: 18 }}><Icon name="ban" size="sm" /><span>No answer tonight: {pv.blocked === "jailed" ? "they are in jail" : pv.blocked === "roleblocked" ? "they were roleblocked" : "their action is cancelled"}. Wake them, give no signal.</span></p>;
   const m = pv.messages[0]; if (!m) return null;
-  const moved = pv.about && pv.pointed && pv.about !== pv.pointed ? <p className="note warn" style={{ marginTop: 10 }}><Icon name="swap" size="sm" /><span>A Transporter or Witch moved this check: the answer is about {E.pname(s, pv.about)}, but {actor.name} will think it is about {E.pname(s, pv.pointed)}. Give it anyway.</span></p> : null;
+  const moved = pv.about && pv.pointed && pv.about !== pv.pointed ? <p className="note warn" style={{ marginTop: 10, textAlign: "left" }}><Icon name="swap" size="sm" /><span>Moved by a Transporter or Witch: the answer is really about {E.pname(s, pv.about)}. Give it anyway.</span></p> : null;
   if (["checkSus", "checkKiller", "seekMafia", "awaken"].includes(ab.kind)) {
     const up = /^Thumbs up/.test(m) || / is one of the family/.test(m);
-    return <div className="well" style={{ marginTop: 16, textAlign: "center" }}><p className="small muted">Signal now</p><p className="display" style={{ fontSize: "2.2rem", marginTop: 6, color: up ? "var(--blood)" : "var(--ink)" }}>{up ? "Thumbs up" : ab.kind === "checkSus" || ab.kind === "checkKiller" ? "Thumbs down" : "No thumbs up"}</p><p className="small muted" style={{ marginTop: 6 }}>{m}</p>{moved}</div>;
+    return <div className="well signal"><p className="label">Signal</p><p className="display" style={{ color: up ? "var(--blood)" : "var(--ink)" }}>{up ? "Thumbs up" : ab.kind === "checkSus" || ab.kind === "checkKiller" ? "Thumbs down" : "No thumbs up"}</p>{moved}</div>;
   }
   if (ab.kind === "neighbours" && /^Of your/.test(m)) {
     const n = /neither|not a killer/.test(m) ? 0 : /both/.test(m) ? 2 : 1;
-    return <div className="well" style={{ marginTop: 16, textAlign: "center" }}><p className="small muted">Signal now</p><p className="display" style={{ fontSize: "2.2rem", marginTop: 6 }}>{n === 0 ? "A closed fist" : n === 1 ? "One finger" : "Two fingers"}</p><p className="small muted" style={{ marginTop: 6 }}>{m}</p></div>;
+    return <div className="well signal"><p className="label">Signal</p><p className="display">{n === 0 ? "A closed fist" : n === 1 ? "One finger" : "Two fingers"}</p></div>;
   }
   return (
-    <div className="well" style={{ marginTop: 16 }}>
-      <p className="subtitle">Result ready</p>
-      <p className="small muted" style={{ marginTop: 4 }}>Show {actor.name} a private screen instead of saying it out loud.</p>
-      <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => act.showResult(actorId)}><Icon name="eye" size="sm" />Show result to {actor.name}</button>
+    <div style={{ marginTop: 18 }}>
+      <button className="btn" onClick={() => act.showResult(actorId)}><Icon name="eye" size="sm" />Show {actor.name} their answer</button>
       {moved}
     </div>
-  );
-}
-
-function StepStrip({ steps, idx }: { steps: NightStep[]; idx: number }) {
-  return (
-    <nav aria-label="Night order" className="seg" style={{ width: "100%", background: "none", padding: 0, gap: 6 }}>
-      {steps.map((st, i) => { const ss = act.stepState(st);
-        return <button key={st.key} onClick={() => act.nightStep(i)} aria-pressed={i === idx} aria-current={i === idx ? "step" : undefined}
-          style={{ background: i === idx ? undefined : "color-mix(in oklab, var(--ink) 8%, transparent)" }}>
-          {ss === "done" ? "✓ " : ss === "skip" ? "– " : ""}{st.title}{st.type === "bluff" ? " (bluff)" : ""}
-        </button>; })}
-      <button onClick={() => act.nightStep(steps.length)} aria-pressed={idx >= steps.length} style={{ background: idx >= steps.length ? undefined : "color-mix(in oklab, var(--ink) 8%, transparent)" }}>Resolve</button>
-    </nav>
   );
 }
 
@@ -138,27 +136,41 @@ function PhoneWait({ steps }: { steps: NightStep[] }) {
   const on = phoneSteps(steps); if (!on.length) return null;
   const ph = (A.s.nightUi && A.s.nightUi.night === A.s.night && A.s.nightUi.phone) || {};
   const waiting = on.filter(st => !act.stepState(st) && !(ph[st.key] && ph[st.key].waiting));
+  return <p className="note" style={{ marginTop: 14 }}><Icon name="phone" size="sm" /><span>{waiting.length ? <>Waiting on phones: <b>{waiting.map(st => st.title).join(", ")}</b></> : "Every phone has chosen."}</span></p>;
+}
+
+/** Where you are in the night: back, a drop-down of every step, forward, and a bar that fills as roles are called. */
+function StepNav({ steps, idx }: { steps: NightStep[]; idx: number }) {
+  const n = steps.length;
   return (
-    <p className="note" style={{ marginBottom: 12 }}><Icon name="phone" size="sm" /><span>{waiting.length ? <>Waiting on phones: <b>{waiting.map(st => st.title).join(", ")}</b>. Choices appear here as they arrive.</> : "Every phone has chosen."}</span></p>
+    <div className="nstep">
+      <div className="nstep-row">
+        <button className="iconbtn" onClick={() => act.nightStep(idx - 1)} disabled={!idx} aria-label="Previous step"><Icon name="back" /></button>
+        <label className="nstep-pick"><span className="sr">Night step</span>
+          <select value={idx} onChange={e => act.nightStep(+e.target.value)}>
+            {steps.map((st, i) => { const ss = act.stepState(st); return <option key={st.key} value={i}>{i + 1} of {n} · {st.title}{ss === "done" ? " — done" : ss === "skip" ? " — no action" : ""}</option>; })}
+            <option value={n}>End of the night</option>
+          </select>
+        </label>
+        <button className="iconbtn" onClick={() => act.nightStep(idx + 1)} disabled={idx >= n} aria-label="Next step"><Icon name="chev" /></button>
+      </div>
+      <div className="nprog" aria-hidden="true">{steps.map((st, i) => { const ss = act.stepState(st); return <span key={st.key} className={i === idx ? "now" : ss === "done" ? "done" : ss === "skip" ? "skip" : ""} />; })}</div>
+    </div>
   );
 }
 
 function NightConsole() {
   const s = A.s; const steps = E.nightSteps(s);
   const idx = Math.max(0, Math.min(A.ui.nightIdx, steps.length));
-  const recorded = steps.filter(st => act.stepState(st) === "done").length;
-  const handled = steps.filter(st => act.stepState(st)).length;
   return (
     <>
+      <StepNav steps={steps} idx={idx} />
       <PhoneWait steps={steps} />
-      <div className="spread small muted" style={{ marginBottom: 10, gap: 10, flexWrap: "wrap" }}><span>{handled === steps.length ? "Every role called" : `Step ${Math.min(idx + 1, steps.length)} of ${steps.length}`} · {plural(recorded, "action")} recorded</span>
-        <span className="row" style={{ gap: 6 }}>
-          <button className="btn sm ghost" onClick={() => act.openSheet("script")}><Icon name="scroll" size="sm" />Tonight’s script</button>
-          {Voice.supported && <button className="btn sm ghost" onClick={act.voiceToggle} aria-pressed={!!A.prefs.voice} title="Reads each line aloud as you move through the night"><Icon name={A.prefs.voice ? "volume" : "mute"} size="sm" />Narrator {A.prefs.voice ? "on" : "off"}</button>}
-        </span>
+      <div key={idx} className="settle nstep-body">{idx >= steps.length ? <NightSummary steps={steps} /> : <StepPanel st={steps[idx]} />}</div>
+      <div className="row ntools">
+        <button className="btn sm ghost" onClick={() => act.openSheet("script")}><Icon name="scroll" size="sm" />Script</button>
+        {Voice.supported && <button className="btn sm ghost" onClick={act.voiceToggle} aria-pressed={!!A.prefs.voice} title="Reads each line aloud as you move through the night"><Icon name={A.prefs.voice ? "volume" : "mute"} size="sm" />Narrator {A.prefs.voice ? "on" : "off"}</button>}
       </div>
-      <StepStrip steps={steps} idx={idx} />
-      <div key={idx} className="settle" style={{ marginTop: 26 }}>{idx >= steps.length ? <NightSummary steps={steps} /> : <StepPanel st={steps[idx]} idx={idx} total={steps.length} />}</div>
     </>
   );
 }
@@ -166,7 +178,7 @@ function NightConsole() {
 /** Read this step's call aloud — for a host using the narrator, or anyone who wants the words said for them. */
 function SayAgain({ st }: { st: NightStep }) {
   if (!Voice.supported) return null;
-  return <button className="iconbtn" onClick={() => act.speak(wakeLine(A.s, st))} aria-label="Read this call aloud" title="Read this call aloud" style={{ verticalAlign: "middle", marginLeft: 8 }}><Icon name="volume" size="sm" /></button>;
+  return <button className="iconbtn" onClick={() => act.speak(wakeLine(A.s, st))} aria-label="Read this call aloud" title="Read this call aloud"><Icon name="volume" size="sm" /></button>;
 }
 
 /** With the narrator on, a step with nothing to record moves on by itself after a pause; the host can hold it. */
@@ -177,94 +189,72 @@ function AutoNote({ st }: { st: NightStep }) {
   if (!a || a.key !== st.key) return null;
   const left = a.at ? Math.max(0, Math.ceil((a.at - Date.now()) / 1000)) : null;
   return (
-    <p className="note" role="status" style={{ marginTop: 12, alignItems: "center" }}><Icon name="volume" size="sm" />
-      <span className="grow">{left === null ? "The narrator is calling this role…" : `Nothing to record — the narrator sends them back to sleep in ${left}s.`}</span>
+    <p className="note" role="status" style={{ marginTop: 14, alignItems: "center" }}><Icon name="volume" size="sm" />
+      <span className="grow">{left === null ? "The narrator is calling this role…" : `Moving on in ${left}s.`}</span>
       <button className="btn sm ghost" onClick={act.autoHold}>Wait</button>
     </p>
   );
 }
 
-function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: number }) {
+function Wake({ st, who }: { st: NightStep; who?: React.ReactNode }) {
+  const title = st.type === "faction" ? (st.faction === "mafia" ? "Mafia, wake up." : "Vampires, wake up.") : `${st.title}, wake up.`;
+  return (<>
+    <div className="nwake"><h2 className="display">{title}</h2><SayAgain st={st} /></div>
+    {who}
+  </>);
+}
+
+function StepPanel({ st }: { st: NightStep }) {
   const s = A.s; const d = act.draftFor(st);
   let inner: React.ReactNode = null, can = false, okLabel = "Confirm", head: React.ReactNode = null;
-  const nav = (
-    <div className="spread small" style={{ marginTop: 18 }}>
-      <button className="btn ghost sm" onClick={() => act.nightStep(idx - 1)} disabled={!idx}><Icon name="back" size="sm" />Previous</button>
-      <span className="muted num">{idx + 1} / {total}</span>
-      <button className="btn ghost sm" onClick={() => act.nightStep(idx + 1)}>Next<Icon name="chev" size="sm" /></button>
-    </div>
-  );
   const dock = (primary: React.ReactNode, secondary: React.ReactNode) => <Dock><div className="row nowrap">{secondary}{primary}</div></Dock>;
-  if (st.type === "bluff") {
-    return (<>
-      <h2 className="display">{st.title}, wake up.<SayAgain st={st} /></h2>
-      <p className="lead" style={{ marginTop: 10 }}>No one alive holds this role. Call it as usual, pause a few seconds, then send them back to sleep — the table can’t tell.</p>
-      <AutoNote st={st} />
-      {nav}
-      {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
-    </>);
-  }
+  const calledOnly = (note: React.ReactNode) => (<>
+    {head}
+    <p className="note" style={{ marginTop: 18 }}><Icon name="info" size="sm" /><span>{note}</span></p>
+    <AutoNote st={st} />
+    {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
+  </>);
+  if (st.type === "bluff") { head = <Wake st={st} />; return calledOnly("Nobody has this role. Call it anyway, wait a few seconds, then move on."); }
   if (st.type === "faction") {
     const carrier = d.carrier ? P(d.carrier) : null; const strongUses = carrier && carrier.roleId === "strongman" ? carrier.uses.strong || 0 : 0;
-    head = <>
-      <h2 className="display">{st.faction === "mafia" ? "Mafia, wake up." : "Vampires, wake up."}<SayAgain st={st} /></h2>
-      <p className="lead" style={{ marginTop: 10 }}>{st.faction === "mafia" ? "Choose tonight’s victim, and who carries out the kill." : "Choose who to bite."}</p>
-      <div className="row" style={{ marginTop: 12, gap: 6 }}>{st.actors!.map(id => <span key={id} className="chip">{E.pname(s, id)} · {role(P(id).roleId).name}</span>)}</div>
-    </>;
+    const kill = st.faction === "mafia" ? "kill" : "bite";
+    const crew = st.actors!.map(id => E.pname(s, id)); const many = crew.length > 1;
+    head = <Wake st={st} who={<p className="lead nline"><span><b className="ink">{crew.length > 2 ? crew.slice(0, -1).join(", ") + " and " + crew[crew.length - 1] : crew.join(" and ")}</b> {st.faction === "mafia" ? (many ? "choose a victim." : "chooses a victim.") : (many ? "choose who to bite." : "chooses who to bite.")}</span></p>} />;
     inner = <>
-      <h3 className="label" style={{ marginTop: 22, marginBottom: 10 }}>Who carries it out?</h3>
-      <div className="targets">{st.actors!.map(id => <button key={id} className="tgt" onClick={() => act.draftCarrier(id)} aria-pressed={d.carrier === id}><span className="nm">{E.pname(s, id)}</span></button>)}</div>
-      {carrier && E.nightAbilities(s, carrier).length > 0 && <p className="note warn" style={{ marginTop: 10 }}><Icon name="info" size="sm" /><span>{carrier.name} gives up their own {role(carrier.roleId).name} ability tonight to carry out the {st.faction === "mafia" ? "kill" : "bite"}.{st.actors!.length > 1 ? " Pick someone else if you want them to use it." : " They are the only one who can."}</span></p>}
-      {carrier && carrier.meta.drunk && <p className="note warn" style={{ marginTop: 10 }}><Icon name="bottle" size="sm" /><span>{carrier.name} is drunk. {E.drunkFails(s, carrier.id) ? "If they carry it out tonight, the kill fails." : "Tonight they're lucky: the kill works."}</span></p>}
-      {strongUses > 0 && <div className="toggle"><div className="grow"><b id="sk-l">Strong kill (Unstoppable)</b><span>{strongUses} left — pierces heals and jail.</span></div><button className="switch" role="switch" aria-checked={!!d.opts.strong} aria-labelledby="sk-l" onClick={() => act.draftOpt("strong")} /></div>}
-      <h3 className="label" style={{ marginTop: 22, marginBottom: 10 }}>{st.faction === "mafia" ? "The victim" : "Who to bite"}</h3>
-      {d.carrier && <TargetGrid actorId={d.carrier} abId={st.kind!} d={d} />}
+      {d.carrier && <TargetPick actorId={d.carrier} abId={st.kind!} d={d} label={st.faction === "mafia" ? "Victim" : "Bitten"} />}
+      {st.actors!.length > 1 && <Pick label={st.faction === "mafia" ? "Killer" : "Biter"} value={d.carrier || ""} placeholder="Choose who does it" options={st.actors!.map(id => ({ id, name: `${E.pname(s, id)} · ${role(P(id).roleId).name}` }))} onPick={v => v && act.draftCarrier(v)} />}
+      {carrier && E.nightAbilities(s, carrier).length > 0 && <p className="note warn" style={{ marginTop: 12 }}><Icon name="info" size="sm" /><span>{carrier.name} can’t use their {role(carrier.roleId).name} ability tonight.</span></p>}
+      {carrier && carrier.meta.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{carrier.name} is drunk: {E.drunkFails(s, carrier.id) ? `the ${kill} fails tonight.` : `lucky tonight, the ${kill} works.`}</span></p>}
+      {strongUses > 0 && <div className="toggle"><div className="grow"><b id="sk-l">Strong kill</b><span>{strongUses} left · gets past heals and jail</span></div><button className="switch" role="switch" aria-checked={!!d.opts.strong} aria-labelledby="sk-l" onClick={() => act.draftOpt("strong")} /></div>}
     </>;
-    can = !!(d.carrier && d.targets[0]); okLabel = d.targets[0] ? `${st.faction === "mafia" ? "Kill" : "Bite"} ${E.pname(s, d.targets[0])}` : "Pick a target";
+    can = !!(d.carrier && d.targets[0]); okLabel = d.targets[0] ? `${st.faction === "mafia" ? "Kill" : "Bite"} ${E.pname(s, d.targets[0])}` : "Choose a player";
   } else {
     const actor = P(st.actor!); const r = role(st.roleId);
     const abs = st.abilities!; const ab = abs.find(a => a.id === d.ab) || abs[0];
     const carrying = s.actions.find(a => (a.key === "mafia" || a.key === "vampire") && a.actor === actor.id);
-    head = <>
-      <h2 className="display">{r.name}, wake up.<SayAgain st={st} /></h2>
-      <p className="lead" style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}><span className="chip" style={{ alignSelf: "center" }}><Icon name={r.icon} size="sm" />{actor.name}</span>{SCRIPT[ab.kind] || "What do you do tonight?"}</p>
-      {st.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is the Drunk. Record their choice as normal — it has no effect.</span></p>}
-      {actor.meta.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is drunk. {E.drunkFails(s, actor.id) ? "Tonight their action fails and any answer they get is wrong — give it anyway." : "Tonight they're lucky: their action works as normal."}</span></p>}
-    </>;
-    if (carrying) {
-      return (<>
-        {head}
-        <p className="note warn" style={{ marginTop: 16 }}><Icon name="info" size="sm" /><span><b>{actor.name} is carrying out tonight’s {carrying.key === "mafia" ? "Mafia kill" : "Vampire bite"}</b> (on {E.pname(s, carrying.targets[0])}), so their own {r.name} ability doesn’t happen. Wake them anyway so the table can’t tell. To use their ability instead, pick a different carrier in the {carrying.key === "mafia" ? "Mafia" : "Vampire"} step.</span></p>
-        <AutoNote st={st} />
-        {nav}
-        {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
-      </>);
-    }
-    if (!abs.some(a => a.ok)) { // nothing they can do tonight (the Vigilante on Night 1): call them, pause, move on
-      const why = Array.from(new Set(abs.map(a => a.why).filter(Boolean))).join("; ");
-      return (<>
-        {head}
-        <p className="note" style={{ marginTop: 16 }}><Icon name="info" size="sm" /><span>{why || "Nothing to do tonight"}. Wake them anyway so nobody can tell, then move on.</span></p>
-        <AutoNote st={st} />
-        {nav}
-        {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
-      </>);
-    }
+    const idle = !!carrying || !abs.some(a => a.ok);
+    head = <Wake st={st} who={<>
+      <p className="lead nline"><span className="chip"><Icon name={r.icon} size="sm" />{actor.name}</span>{idle ? null : SCRIPT[ab.kind] || "What do you do tonight?"}</p>
+      {st.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is the Drunk: record it, nothing happens.</span></p>}
+      {actor.meta.drunk && <p className="note warn" style={{ marginTop: 12 }}><Icon name="bottle" size="sm" /><span>{actor.name} is drunk: {E.drunkFails(s, actor.id) ? "it fails tonight, and any answer is wrong. Give it anyway." : "lucky tonight, it works."}</span></p>}
+    </>} />;
+    if (carrying) return calledOnly(<>{actor.name} is doing the {carrying.key === "mafia" ? "Mafia kill" : "Vampire bite"} tonight, so no {r.name} ability. Wake them anyway.</>);
+    if (!abs.some(a => a.ok)) { const why = Array.from(new Set(abs.map(a => a.why).filter(Boolean))).join("; "); return calledOnly(`${why || "Nothing to do tonight"}. Wake them anyway, then move on.`); }
     inner = <>
-      {abs.length > 1 && <div className="seg" role="group" aria-label="Ability" style={{ marginTop: 16 }}>{abs.map(a => <button key={a.id} onClick={() => act.draftAb(a.id)} aria-pressed={a.id === ab.id} disabled={!a.ok} title={a.ok ? undefined : a.why}>{a.verb}</button>)}</div>}
-      {!ab.ok ? <p className="note" style={{ marginTop: 16 }}><Icon name="info" size="sm" /><span>{ab.why}. Wake them anyway so nobody can tell, then move on.</span></p> : (() => {
+      {abs.length > 1 && <div className="seg" role="group" aria-label="Ability" style={{ marginTop: 18 }}>{abs.map(a => <button key={a.id} onClick={() => act.draftAb(a.id)} aria-pressed={a.id === ab.id} disabled={!a.ok} title={a.ok ? undefined : a.why}>{a.verb}</button>)}</div>}
+      {!ab.ok ? <p className="note" style={{ marginTop: 18 }}><Icon name="info" size="sm" /><span>{ab.why}. Wake them anyway, then move on.</span></p> : (() => {
         const t = ab.target; const k = ab.kind;
         let body: React.ReactNode = null;
-        if (t === "self" || t === "none") { body = <p className="muted" style={{ marginTop: 16 }}>{t === "self" ? "Does the player use this ability tonight?" : "This ability needs no target."}</p>; can = true; okLabel = ab.verb; }
-        else if (t === "assigned") { const tg = actor.meta.target; body = <p style={{ marginTop: 16 }}>Their ward is <b>{E.pname(s, tg)}</b>. Shield them tonight?</p>; can = true; okLabel = `${ab.verb} ${E.pname(s, tg)}`; }
-        else if (t === "two") { body = <div style={{ marginTop: 18 }}><TargetGrid actorId={actor.id} abId={ab.id} d={d} max={2} kind={k} /></div>; can = d.targets.length === 2; okLabel = can ? `${ab.verb} ${d.targets.map((x: string) => E.pname(s, x)).join(" & ")}` : "Pick two"; }
-        else { body = <><h3 className="label" style={{ marginTop: 22, marginBottom: 10 }}>{t === "dead" || t === "deadTown" ? "Choose a dead player" : "Choose a target"}</h3><TargetGrid actorId={actor.id} abId={ab.id} d={d} /></>; can = !!d.targets[0]; okLabel = can ? `${ab.verb} ${E.pname(s, d.targets[0])}` : "Pick a target"; }
+        if (t === "self" || t === "none") { body = t === "self" ? <p className="muted" style={{ marginTop: 18 }}>Do they use it tonight?</p> : null; can = true; okLabel = ab.verb; }
+        else if (t === "assigned") { const tg = actor.meta.target; body = <p style={{ marginTop: 18 }}>Their ward: <b>{E.pname(s, tg)}</b></p>; can = true; okLabel = `${ab.verb} ${E.pname(s, tg)}`; }
+        else if (t === "two") { body = <TargetPick actorId={actor.id} abId={ab.id} d={d} two kind={k} />; can = d.targets.length === 2; okLabel = can ? `${ab.verb} ${d.targets.map((x: string) => E.pname(s, x)).join(" & ")}` : "Choose two players"; }
+        else { body = <TargetPick actorId={actor.id} abId={ab.id} d={d} label={ab.verb + (t === "dead" || t === "deadTown" ? " (the dead)" : "")} />; can = !!d.targets[0]; okLabel = can ? `${ab.verb} ${E.pname(s, d.targets[0])}` : "Choose a player"; }
         return <>
           {body}
           {LIVE_KINDS.includes(k) && (d.targets[0] || NO_TARGET_LIVE.includes(k)) && <LiveAnswer actorId={actor.id} ab={ab} d={d} />}
-          {k === "jail" && (() => { const ex = actor.uses.execute || 0; return <div className="toggle"><div className="grow"><b id="ex-l">Execute the prisoner</b><span>{ex ? ex + " left · Unstoppable" : "No executions left"}</span></div><button className="switch" role="switch" disabled={!ex} aria-checked={!!d.opts.execute} aria-labelledby="ex-l" onClick={() => act.draftOpt("execute")} /></div>; })()}
-          {k === "hypnotize" && (() => { if (!d.opts.msg) d.opts.msg = E.HYPNO_MSGS[0]; return <label className="field" style={{ marginTop: 16 }}><span>Message to plant</span><select value={d.opts.msg} onChange={e => act.draftMsg(e.target.value)}>{E.HYPNO_MSGS.map(m => <option key={m}>{m}</option>)}</select></label>; })()}
-          {k === "duel" && <><h3 className="label" style={{ marginTop: 20 }}>Who won the duel?</h3><p className="small muted" style={{ margin: "4px 0 10px" }}>A quick rock-paper-scissors between the Pirate and the target.</p><div className="seg" role="group" aria-label="Duel result"><button onClick={() => act.draftDuel(true)} aria-pressed={d.opts.won === true}>The Pirate won</button><button onClick={() => act.draftDuel(false)} aria-pressed={d.opts.won === false}>The target won</button></div></>}
+          {k === "jail" && (() => { const ex = actor.uses.execute || 0; return <div className="toggle"><div className="grow"><b id="ex-l">Execute the prisoner</b><span>{ex ? ex + " left · can’t be stopped" : "None left"}</span></div><button className="switch" role="switch" disabled={!ex} aria-checked={!!d.opts.execute} aria-labelledby="ex-l" onClick={() => act.draftOpt("execute")} /></div>; })()}
+          {k === "hypnotize" && (() => { if (!d.opts.msg) d.opts.msg = E.HYPNO_MSGS[0]; return <label className="pick text"><span className="label">Message to plant</span><select value={d.opts.msg} onChange={e => act.draftMsg(e.target.value)}>{E.HYPNO_MSGS.map(m => <option key={m}>{m}</option>)}</select></label>; })()}
+          {k === "duel" && <><p className="label" style={{ marginTop: 22, marginBottom: 8 }}>Who won the rock-paper-scissors?</p><div className="seg" role="group" aria-label="Duel result"><button onClick={() => act.draftDuel(true)} aria-pressed={d.opts.won === true}>The Pirate</button><button onClick={() => act.draftDuel(false)} aria-pressed={d.opts.won === false}>The target</button></div></>}
         </>;
       })()}
     </>;
@@ -275,9 +265,8 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
   const ph = s.nightUi && s.nightUi.night === s.night && s.nightUi.phone ? s.nightUi.phone[st.key] : null;
   return (<>
     {head}{inner}
-    {ph && <p className="note" style={{ marginTop: 16 }}><Icon name="phone" size="sm" /><span>{ph.pass ? `${ph.by} chose no action on their phone.` : ph.waiting ? `${ph.by} chose this on their phone. Record who won the duel to finish it.` : `Chosen on ${ph.by}’s phone.`} You can still change it here.</span></p>}
-    {recorded && !ph && <p className="note" style={{ marginTop: 16 }}><Icon name="check" size="sm" /><span>Recorded — confirm again to change it.</span></p>}
-    {nav}
+    {ph && <p className="note" style={{ marginTop: 16 }}><Icon name="phone" size="sm" /><span>{ph.pass ? `${ph.by} chose nothing on their phone.` : ph.waiting ? `${ph.by} chose on their phone. Add who won to finish.` : `Chosen on ${ph.by}’s phone.`} You can change it.</span></p>}
+    {recorded && !ph && <p className="note" style={{ marginTop: 16 }}><Icon name="check" size="sm" /><span>Saved. Change it and confirm again if you need to.</span></p>}
     {dock(<button className="btn primary grow" onClick={act.nightConfirm} disabled={!can}><span className="t">{okLabel}</span></button>, <button className="btn" onClick={act.nightSkip}>{st.type === "faction" ? "No " + (st.faction === "mafia" ? "kill" : "bite") : "No action"}</button>)}
   </>);
 }
@@ -285,10 +274,9 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
 function NightSummary({ steps }: { steps: NightStep[] }) {
   const s = A.s; const missing = steps.filter(st => !act.stepState(st) && st.type !== "bluff");
   return (<>
-    <h2 className="display">Ready to resolve Night {s.night}.</h2>
-    <p className="lead" style={{ marginTop: 10 }}>The engine applies jail, transports, control, roleblocks, protection, attacks and investigations in priority order.</p>
-    {s.actions.length ? <ul style={{ margin: "18px 0 0", paddingLeft: 20 }}>{s.actions.map(a => { const forfeit = !a.key.match(/^(mafia|vampire)$/) && s.actions.some(f => (f.key === "mafia" || f.key === "vampire") && f.actor === a.actor); return <li key={a.key} style={{ margin: "6px 0" }}>{act.actionText(a)}{forfeit && <span className="chip blood" style={{ marginLeft: 6, height: 22 }}>won’t happen — carrying the kill</span>}</li>; })}</ul> : <p className="muted" style={{ marginTop: 18 }}>No actions recorded — a quiet night.</p>}
-    {missing.length > 0 && <p className="note warn" style={{ marginTop: 16 }}><Icon name="alert" size="sm" /><span>Not yet called: {missing.map(st => st.title).join(", ")}. They count as no action.</span></p>}
+    <h2 className="display">End of Night {s.night}.</h2>
+    {s.actions.length ? <ul className="nsum">{s.actions.map(a => { const forfeit = !a.key.match(/^(mafia|vampire)$/) && s.actions.some(f => (f.key === "mafia" || f.key === "vampire") && f.actor === a.actor); return <li key={a.key}>{act.actionText(a)}{forfeit && <span className="chip blood" style={{ marginLeft: 6, height: 22 }}>won’t happen — doing the kill</span>}</li>; })}</ul> : <p className="lead" style={{ marginTop: 12 }}>Nothing recorded. A quiet night.</p>}
+    {missing.length > 0 && <p className="note warn" style={{ marginTop: 16 }}><Icon name="alert" size="sm" /><span>Not called yet: {missing.map(st => st.title).join(", ")}. They’ll count as no action.</span></p>}
     <Dock><div className="row nowrap"><button className="btn" onClick={act.restartNight}><Icon name="refresh" size="sm" />Restart</button><button className="btn primary grow" onClick={act.resolveAsk}><Icon name="moon" />Resolve Night {s.night}</button></div></Dock>
   </>);
 }
@@ -539,7 +527,7 @@ function Ended() {
 export function Game() {
   const s = A.s;
   if (s.phase === "ended") return <Ended />;
-  const hero = s.phase === "night" ? <Hero big={`Night ${s.night}.`} line="Wake each role in turn and record their choice. Order doesn’t matter — the engine resolves by priority." />
+  const hero = s.phase === "night" ? null // the step itself is the heading; the top bar already says which night
     : s.phase === "dawn" ? <Hero big="Dawn." line="Only you see this. Deliver private results, then announce the night." />
     : s.phase === "day" ? <Hero big={`Day ${s.day}.`} line="Let the town talk. Then decide." /> : null;
   return (<>
@@ -547,10 +535,17 @@ export function Game() {
     <Banners />
     <Prompts />
     {s.phase === "night" ? <NightConsole /> : s.phase === "dawn" ? <Dawn /> : s.phase === "day" ? <Day /> : null}
-    <section className="section">
-      <div className="section-head"><h2 className="title">At a glance</h2><button className="btn ghost sm" onClick={() => act.nav("players")}>All players<Icon name="chev" size="sm" /></button></div>
-      <StatsStrip />
-      <div className="tiles" style={{ marginTop: 10 }}>{s.players.map(p => <PlayerTile key={p.id} p={p} />)}</div>
-    </section>
+    {s.phase === "night" ? (
+      <details className="section nroles">
+        <summary><span><Icon name="eye" size="sm" />Everyone’s role</span><Icon name="chev" size="sm" /></summary>
+        <div className="tiles" style={{ marginTop: 14 }}>{s.players.map(p => <PlayerTile key={p.id} p={p} />)}</div>
+      </details>
+    ) : (
+      <section className="section">
+        <div className="section-head"><h2 className="title">At a glance</h2><button className="btn ghost sm" onClick={() => act.nav("players")}>All players<Icon name="chev" size="sm" /></button></div>
+        <StatsStrip />
+        <div className="tiles" style={{ marginTop: 10 }}>{s.players.map(p => <PlayerTile key={p.id} p={p} />)}</div>
+      </section>
+    )}
   </>);
 }

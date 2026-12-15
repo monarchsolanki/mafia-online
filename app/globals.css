@@ -248,6 +248,43 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .tgt .nm { min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .tgt .tag { margin-left: auto; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklab, var(--ground) 20%, transparent); }
 
+/* ---------- the night console (Game Master): one step, names from a drop-down ---------- */
+.nstep-row { display: flex; align-items: center; gap: 6px; }
+.nstep-pick { flex: 1; min-width: 0; }
+.nstep-pick select { width: 100%; height: 46px; padding: 0 40px 0 18px; border: 0; border-radius: 999px; font: inherit; font-size: 0.9375rem; font-weight: 640; color: var(--ink); text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none; background-color: color-mix(in oklab, var(--ink) 9%, transparent); background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; }
+.nstep-pick select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nprog { display: flex; gap: 4px; margin: 12px 4px 0; }
+.nprog span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--ink) 16%, transparent); transition: background-color 0.3s var(--ease); }
+.nprog .skip { background: color-mix(in oklab, var(--ink) 48%, transparent); }
+.nprog .done { background: var(--ink); }
+.nprog .now { background: var(--accent); }
+.nstep-body { margin-top: 30px; }
+.nwake h2 { display: inline; }
+.nwake .iconbtn { vertical-align: 0.1em; margin-left: 4px; }
+.nline { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pick { display: grid; gap: 8px; margin-top: 22px; }
+.pick select { width: 100%; min-height: 60px; padding: 0 52px 0 18px; border-radius: var(--radius-sm); font: inherit; font-size: 1.25rem; font-weight: 680; letter-spacing: -0.01em; color: var(--ink); text-overflow: ellipsis; cursor: pointer;
+  border: 1.5px solid color-mix(in oklab, var(--ink) 24%, transparent); appearance: none; -webkit-appearance: none; background-color: color-mix(in oklab, var(--ink) 9%, transparent);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 27px) 50%, calc(100% - 20px) 50%; background-size: 7px 7px; transition: border-color 0.18s, background-color 0.18s; }
+.pick.text select { font-size: 1rem; font-weight: 600; }
+.pick select.empty { color: var(--ink-2); font-size: 1.0625rem; font-weight: 560; border-style: dashed; border-color: color-mix(in oklab, var(--ink-2) 60%, transparent); background-color: transparent; }
+.pick select:disabled { cursor: not-allowed; }
+.pick select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .pick select:not(:disabled):hover, .nstep-pick select:hover { background-color: color-mix(in oklab, var(--ink) 14%, transparent); } }
+.signal { margin-top: 18px; padding: 14px 16px 16px; text-align: center; }
+.signal .display { font-size: 2.2rem; margin-top: 2px; }
+.ntools { margin-top: 30px; gap: 6px; }
+.nsum { margin: 16px 0 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.4; }
+.nroles { margin-top: 28px; border-top: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); }
+.nroles summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; cursor: pointer; list-style: none; color: var(--ink-2); font-weight: 620; }
+.nroles summary > span { display: inline-flex; align-items: center; gap: 10px; }
+.nline .ink { color: var(--ink); font-weight: 650; }
+.nroles summary::-webkit-details-marker { display: none; }
+.nroles summary .ic { color: var(--ink-2); transition: transform 0.2s var(--ease); }
+.nroles[open] summary .ic { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .nprog span, .nroles summary .ic { transition: none; } }
+
 /* ---------- player tiles (Game Master view) ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); gap: 8px; }
 .tile {
