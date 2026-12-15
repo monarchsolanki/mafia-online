@@ -41,9 +41,11 @@ function Details({ r }: { r: SheetRole }) {
 function Face({ r, photo }: { r: SheetRole; photo?: string }) {
   return (<>
     <RoleArt id={r.id} team={r.team} icon={r.icon} name={r.name} src={photo} />
-    <span className="rs-name">{r.name}</span>
-    <span className="rs-short">{r.short}</span>
-    <span className={`team ${teamCls(r.team)}`}>{TEAM[r.team] || "Neutral"}</span>
+    <span className="rs-facetext">
+      <span className="rs-name">{r.name}</span>
+      <span className="rs-short">{r.short}</span>
+      <span className={`team ${teamCls(r.team)}`}>{TEAM[r.team] || "Neutral"}</span>
+    </span>
   </>);
 }
 
@@ -101,12 +103,14 @@ function Flip({ roles, index, onIndex, onClose, photos }: { roles: SheetRole[]; 
           <div className={`rs-face rs-back t-${teamCls(r.team)}`} ref={back}>
             <div className="rs-closebar"><button ref={closeBtn} className="iconbtn" onClick={close} aria-label="Turn the card back"><Icon name="x" /></button></div>
             <div className="rs-banner"><RoleArt key={r.id} id={r.id} team={r.team} icon={r.icon} name={r.name} src={photos[r.id]} banner /></div>
-            <div className="rs-backhead"><div className="grow"><span className={`team ${teamCls(r.team)}`}>{TEAM[r.team] || "Neutral"}</span><h2 className="rs-title">{r.name}</h2></div></div>
-            {r.short && <p className="rs-lead">{r.short}</p>}
-            <Details r={r} />
-            <div className="rs-nav">
-              <button className="btn sm ghost" onClick={() => go(-1)} aria-label="Previous role"><Icon name="back" size="sm" />{roles[(index - 1 + roles.length) % roles.length].name}</button>
-              <button className="btn sm ghost" onClick={() => go(1)} aria-label="Next role">{roles[(index + 1) % roles.length].name}<Icon name="chev" size="sm" /></button>
+            <div className="rs-text">
+              <div className="rs-backhead"><div className="grow"><span className={`team ${teamCls(r.team)}`}>{TEAM[r.team] || "Neutral"}</span><h2 className="rs-title">{r.name}</h2></div></div>
+              {r.short && <p className="rs-lead">{r.short}</p>}
+              <Details r={r} />
+              <div className="rs-nav">
+                <button className="btn sm ghost" onClick={() => go(-1)} aria-label="Previous role"><Icon name="back" size="sm" />{roles[(index - 1 + roles.length) % roles.length].name}</button>
+                <button className="btn sm ghost" onClick={() => go(1)} aria-label="Next role">{roles[(index + 1) % roles.length].name}<Icon name="chev" size="sm" /></button>
+              </div>
             </div>
           </div>
         </div>

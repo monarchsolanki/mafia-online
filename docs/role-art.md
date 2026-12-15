@@ -1,8 +1,8 @@
 # Role pictures
 
-Every role card on `/roles` already has its own animated picture, drawn in code (`components/roles/RoleArt.tsx`). You don't have to do anything.
+Every role card on `/roles` already has its own animated picture, drawn in code (`components/roles/RoleArt.tsx`). The drawings are vector art, so they stay sharp on a phone, a laptop and a 4K TV. You don't have to do anything.
 
-If you'd rather use your own pictures or short videos for some roles, make them with an AI image tool. Then drop them in `public/role-art/`. A file there replaces the drawn picture for that one role. Every other role keeps its drawing.
+If you'd rather use your own pictures or short videos for some roles, make them with an AI image tool. Then drop them in `public/role-art/`. A file there replaces the drawn picture for that one role, on the cards page and on the TV screen (`/tv`). Every other role keeps its drawing.
 
 ## 1. Make the picture
 
@@ -35,8 +35,8 @@ Export it as **.mp4 (H.264)** or **.webm**, muted.
 
 ## 2. Size and format
 
-- **Stills:** square, 1024 × 1024. Save as `.webp` or `.jpg`, under 300 KB if you can.
-- **Videos:** square, 720 × 720, 3–5 seconds, under 1.5 MB. Every video is stored in the repo, so keep them small.
+- **Stills:** square, 2048 × 2048, so they stay sharp on a 4K TV. Save as `.webp` (quality about 80) or `.jpg`, under 600 KB if you can. 1024 × 1024 is fine if you only use phones and laptops.
+- **Videos:** square, 1080 × 1080, 3–5 seconds, under 2 MB. Every video is stored in the repo, so keep them small.
 - Keep the head in the upper middle and leave some space above the hat.
   - Cards trim a little off the top and bottom.
   - The open card shows a slightly wider crop.

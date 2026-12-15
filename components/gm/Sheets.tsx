@@ -175,17 +175,27 @@ function SwapSheet({ id, src }: { id: string; src: "rec" | "pool" }) {
     </>
   );
 }
-/** The link for a TV, laptop or projector: the public side of the game, big enough to read across the room. */
+/** Putting the game on a TV, laptop or projector: the public side of the game, big enough to read across the room. */
 function StageSheet() {
   const [link, setLink] = useState(""); const [err, setErr] = useState("");
   useEffect(() => { let live = true; Online.stageLink().then(l => { if (live) setLink(l); }, e => { if (live) setErr(e.message); }); return () => { live = false; }; }, []);
   const copy = () => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast("Link copied"), () => act.openSheet("copytext", { title: "TV screen link", text: link })); };
+  const code = Online.room ? Online.room.code : "";
   return (
     <>
       <Head title="TV screen" icon="eye" />
-      <p className="muted">Open this link on a TV, laptop or projector everyone can see. It shows how to join, the night, the morning news, the vote and the winner — never a role that isn’t already public.</p>
+      <p className="muted">Put the game on a TV, laptop or projector everyone can see: how to join, the night, the morning news with each role’s picture, the vote and the final reveal. It never shows a role that isn’t already public.</p>
       {err ? <p className="note warn" style={{ marginTop: 14 }}><Icon name="alert" size="sm" /><span>{err}</span></p> : !link ? <p className="small muted" style={{ marginTop: 14 }}>Getting the link…</p> : <>
-        <div className="row nowrap" style={{ marginTop: 16, gap: 16, alignItems: "flex-start" }}>
+        <div className="tvs-step">
+          <span className="tvs-n">1</span>
+          <div><b>On the TV’s web browser</b>, go to<p className="tvs-url">{location.host}/tv</p></div>
+        </div>
+        <div className="tvs-step">
+          <span className="tvs-n">2</span>
+          <div><b>Type the room code</b> with the remote<p className="tvs-code num" aria-label={`Room code ${code.split("").join(" ")}`}>{code}</p><span className="tiny muted">The TV remembers it, so next time it’s one press of OK.</span></div>
+        </div>
+        <p className="label" style={{ marginTop: 22 }}>On a laptop or tablet</p>
+        <div className="row nowrap" style={{ marginTop: 10, gap: 16, alignItems: "flex-start" }}>
           <Qr text={link} />
           <div style={{ minWidth: 0 }}>
             <p className="tiny muted" style={{ wordBreak: "break-all" }}>{link}</p>
@@ -195,7 +205,7 @@ function StageSheet() {
             </div>
           </div>
         </div>
-        <p className="tiny muted" style={{ marginTop: 14 }}>Treat the link like the room code: anyone with it can watch the table’s screen. It stops working when you close the room.</p>
+        <p className="tiny muted" style={{ marginTop: 14 }}>Anyone with the room code can watch the table’s screen — it shows only what every phone already sees. It stops when you close the room.</p>
       </>}
     </>
   );

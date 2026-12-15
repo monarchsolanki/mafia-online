@@ -1,14 +1,17 @@
 "use client";
 // The stage screen: a TV, laptop or projector everyone can see. It shows only what every phone already sees — the phase,
-// the morning news, the vote, the verdict and the winner — never a role that isn't public. Read-only; the host's key opens it.
+// the morning news, the vote, the verdict and the winner — never a role that isn't public. Read-only; the room code opens it
+// (typed with a TV remote at /tv). Laid out on a 1920 × 1080 canvas and scaled to the screen, from a 960 × 540 TV browser to 4K.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { Icon } from "@/components/ui/Icon";
 import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
 import { Sound, soundSetup } from "@/lib/client/sound";
 import { Voice } from "@/lib/client/voice";
+import { RoleArt } from "@/components/roles/RoleArt";
+import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -51,13 +54,13 @@ function cue(pv: any) {
 
 async function load() {
   try {
-    const j = await api("stage", { code: T.code, key: T.key });
+    const j = await api("stage", T.key ? { code: T.code, key: T.key } : { code: T.code });
     T.data = j; T.err = ""; const pv = j.publicView || {}; const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0;
     if (pv.vote && typeof pv.vote.left === "number") { if (!T.bt || T.bt.key !== pv.vote.key) T.bt = { key: pv.vote.key, end: Date.now() + Math.max(0, pv.vote.left - age) }; } else T.bt = null;
     if (pv.lastWords) { const k = `${pv.lastWords.target}|${pv.lastWords.endsAt}`; if (!T.lw || T.lw.key !== k) T.lw = { key: k, end: Date.now() + Math.max(0, (typeof pv.lastWords.left === "number" ? pv.lastWords.left : pv.lastWords.total * 1000) - age) }; } else T.lw = null;
     cue(pv); emit();
   } catch (e: any) {
-    if (e.status === 404 || e.status === 403) { T.gone = true; T.err = e.status === 404 ? "This room has closed." : e.message; disconnect(); }
+    if (e.status === 404 || e.status === 403) { T.gone = true; T.err = e.status === 404 ? `Room ${T.code} has closed, or the code is wrong. Check it on the Game Master’s phone.` : e.message; disconnect(); }
     else T.err = T.data ? "Reconnecting…" : "Can’t reach the game right now. Still trying…";
     emit();
   }
@@ -93,19 +96,41 @@ function Clock({ end }: { end: number }) {
   const left = Math.max(0, Math.ceil((end - now) / 1000));
   return <p className="tv-clock num" aria-live="polite">{left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Time’s up"}</p>;
 }
+type Art = { id: string; team: string; icon: string; custom?: true } | null | undefined;
+type Photos = Record<string, string>;
+const teamCls = (t: string) => (["town", "mafia", "cult", "vampire", "solo"].includes(t) ? t : "neutral");
+const photoOf = (photos: Photos, a: Art) => (a && !a.custom && Object.prototype.hasOwnProperty.call(photos, a.id) ? photos[a.id] : undefined);
+/** A player's card on the TV: their role's picture when the role is public, a question mark when it was hidden. */
+function Card({ art, name, role, line, photos, still, size = "md", dead, won, i }: { art: Art; name: string; role?: string | null; line?: string | null; photos: Photos; still?: boolean; size?: "lg" | "md" | "sm"; dead?: boolean; won?: boolean; i?: number }) {
+  const turn = typeof i === "number";
+  const face = (
+    <div className={`tv-card ${size}${art ? ` t-${teamCls(art.team)}` : " unknown"}${dead ? " dead" : ""}${won ? " won" : ""}`}>
+      {art ? <RoleArt id={art.id} team={art.team} icon={art.icon} name={role || name} src={photoOf(photos, art)} still={still} /> : <div className="ra-box tv-qmark" aria-hidden="true"><span>?</span></div>}
+      <div className="tv-card-body">
+        <b className="tv-card-name">{name}</b>
+        {role ? <span className="tv-card-role">{role}</span> : <span className="tv-card-role muted">Role hidden</span>}
+        {line && <span className="tv-card-line">{line}</span>}
+      </div>
+      {won && <span className="tv-won">Won</span>}
+    </div>
+  );
+  if (!turn) return face;
+  // the final reveal: each card turns over in turn
+  return <div className="tv-turn" style={{ "--i": i } as CSSProperties}><div className="tv-turn-in">{face}<div className="tv-back" aria-hidden="true"><span>Omertà</span></div></div></div>;
+}
+
 const TEAMS: [string, string, (t: string) => boolean][] = [["Town", "town", t => t === "town"], ["Mafia", "mafia", t => t === "mafia"], ["Others", "neutral", t => t !== "town" && t !== "mafia"]];
 
-function Main({ pv, seats }: { pv: any; seats: any[] }) {
+function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photos; big: boolean }) {
   const join = `${location.origin}/play?room=${T.code}`;
   if (pv.phase === "ended" && pv.result) {
-    const r = pv.result;
+    const r = pv.result; const won = new Set((r.winners || []).map((w: any) => w.name));
     return (
-      <section key="end">
+      <section key="end" className="tv-end">
         <p className="tv-kicker">The game is over</p>
-        <h1 className="tv-mega phase-title">{r.factionName} win.</h1>
+        <h1 className="tv-big phase-title">{r.factionName} win.</h1>
         {r.reason && <p className="tv-lead">{r.reason}</p>}
-        {r.winners && r.winners.length > 0 && <p className="tv-sub">{r.winners.map((w: any) => w.name).join(" · ")}</p>}
-        <div className="tv-roles">{(r.roles || []).map((p: any) => <span key={p.name} className={`tv-role${p.alive ? "" : " dead"}`}><b>{p.name}</b><span>{p.role}{p.drunk ? " · drunk" : ""}</span></span>)}</div>
+        <div className="tv-grid">{(r.roles || []).map((p: any, i: number) => <Card key={p.name + i} i={i} art={p.art} name={p.name} role={`${p.role}${p.drunk ? " · drunk" : ""}`} line={p.alive ? null : "Died"} dead={!p.alive} won={won.has(p.name)} photos={photos} still size="sm" />)}</div>
       </section>
     );
   }
@@ -118,10 +143,13 @@ function Main({ pv, seats }: { pv: any; seats: any[] }) {
   );
   if (pv.phase === "day") {
     const a = pv.announce; const v = pv.vote;
+    const shown = a && !a.custom ? a.deaths.filter((d: any) => d.role || d.hidden) : [];
     const news = a ? (
       <div className="tv-news">
         <h2 className="tv-label">This morning</h2>
-        {a.custom ? <p className="tv-line">{a.custom}</p> : a.deaths.length ? a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>) : <p className="tv-line">Everyone survived the night.</p>}
+        {a.custom ? <p className="tv-line">{a.custom}</p> : !a.deaths.length ? <p className="tv-line">Everyone survived the night.</p>
+          : shown.length === a.deaths.length ? <div className="tv-cards">{a.deaths.map((d: any) => <Card key={d.name} art={d.art} name={d.name} role={d.hidden ? null : d.role} line={d.cause} photos={photos} size={a.deaths.length > 3 || !big ? "md" : "lg"} />)}</div>
+          : a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>)}
         {(a.notes || []).concat(pv.notes || []).map((n: string, i: number) => <p key={i} className="tv-note">{n}</p>)}
       </div>
     ) : null;
@@ -147,7 +175,7 @@ function Main({ pv, seats }: { pv: any; seats: any[] }) {
         <p className="tv-kicker">Day {pv.day}</p>
         <h1 className="tv-big phase-title">The town has decided.</h1>
         <p className="tv-lead">{pv.voteResult}{pv.execution && pv.execution.role ? ` They were the ${pv.execution.role}.` : pv.execution && pv.execution.hidden ? " Their role is hidden." : ""}</p>
-        {news}
+        {pv.execution && !pv.execution.spared && (pv.execution.role || pv.execution.hidden) ? <div className="tv-cards"><Card art={pv.execution.art} name={pv.execution.name} role={pv.execution.hidden ? null : pv.execution.role} line="Executed by the town" photos={photos} size={big ? "lg" : "md"} /></div> : news}
       </section>
     );
     return (
@@ -168,12 +196,12 @@ function Main({ pv, seats }: { pv: any; seats: any[] }) {
         <p className="tv-code num" aria-label={`Room code ${T.code.split("").join(" ")}`}>{T.code}</p>
         <p className="tv-sub">{seats.length ? `${joined} of ${seats.length} joined` : "Waiting for the Game Master to add players."}</p>
       </div>
-      <Qr text={join} size={260} />
+      <Qr text={join} size={big ? 380 : 240} />
     </section>
   );
 }
 
-function Side({ pv, seats }: { pv: any; seats: any[] }) {
+function Side({ pv, seats, photos }: { pv: any; seats: any[]; photos: Photos }) {
   const ps: any[] = pv.players && pv.phase !== "setup" ? pv.players : seats.map(s => ({ id: s.id, name: s.name, alive: true, joined: s.joined }));
   const alive = ps.filter(p => p.alive), dead = ps.filter(p => !p.alive);
   return (
@@ -187,7 +215,8 @@ function Side({ pv, seats }: { pv: any; seats: any[] }) {
       </div>
       {pv.possible && pv.possible.length > 0 && <div className="tv-panel">
         <h2 className="tv-label">Roles that might be in play</h2>
-        {TEAMS.map(([label, cls, f]) => { const rs = pv.possible.filter((r: any) => f(r.team)); return rs.length ? <div key={label} style={{ marginTop: 10 }}><span className={`team ${cls}`}>{label}</span><div className="tv-chips" style={{ marginTop: 6 }}>{rs.map((r: any) => <span key={r.name} className="chip">{r.name}</span>)}</div></div> : null; })}
+        {TEAMS.map(([label, cls, f]) => { const rs = pv.possible.filter((r: any) => f(r.team)); return rs.length ? <div key={label} style={{ marginTop: 10 }}><span className={`team ${cls}`}>{label}</span>
+          <div className="tv-minis">{rs.map((r: any, i: number) => <span key={r.name + i} className={`tv-mini t-${teamCls(r.team)}`}>{r.id ? <RoleArt id={r.id} team={r.team} icon={r.icon || "user"} name={r.name} src={photoOf(photos, { id: r.id, team: r.team, icon: r.icon })} still /> : null}<span>{r.name}</span></span>)}</div></div> : null; })}
         <p className="tv-dim" style={{ marginTop: 10 }}>Some may not be in the game.</p>
       </div>}
     </aside>
@@ -201,35 +230,37 @@ function actOf(pv: any): string {
   return "dusk";
 }
 
-export default function StageApp() {
-  useT();
+export default function StageApp({ code, photos = {} }: { code?: string; photos?: Photos }) {
+  useT(); const fit = useFit(); const big = !!fit; useWakeLock();
   useEffect(() => {
-    const u = new URL(location.href); T.code = String(u.searchParams.get("room") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5); T.key = u.searchParams.get("key") || "";
+    const u = new URL(location.href); T.code = String(code || u.searchParams.get("room") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5); T.key = code ? "" : u.searchParams.get("key") || "";
     try { const p = JSON.parse(localStorage.getItem(PREFS) || "{}"); if (typeof p.sound === "boolean") T.sound = p.sound; if (typeof p.voice === "boolean") T.voice = p.voice; } catch { /* blocked */ }
     soundSetup(() => T.sound);
-    if (!T.code || !T.key) { T.gone = true; T.err = "Open this screen from the Game Master’s phone: Menu → Players’ phones → TV screen."; emit(); return; }
+    if (!T.code) { T.gone = true; T.err = `On the TV, open ${location.host}/tv and type the room code from the Game Master’s phone.`; emit(); return; }
     load(); connect();
     const onFull = () => { T.full = !!document.fullscreenElement; emit(); };
     const onVis = () => { if (!document.hidden) { load(); if (T.full) keepAwake(); } };
     document.addEventListener("fullscreenchange", onFull); document.addEventListener("visibilitychange", onVis);
     (window as any).__omertaStage = { T, load, emit };
     return () => { disconnect(); document.removeEventListener("fullscreenchange", onFull); document.removeEventListener("visibilitychange", onVis); };
-  }, []);
+  }, [code]);
   const pv = (T.data && T.data.publicView) || {}; const seats = (T.data && T.data.seats) || [];
   const theAct = T.data ? actOf(pv) : "dusk";
   useEffect(() => { document.documentElement.dataset.act = theAct; }, [theAct]);
 
-  if (T.gone) return <div className="shell tv"><main className="tv-main"><section><h1 className="tv-big">Omertà</h1><p className="tv-lead">{T.err}</p></section></main></div>;
-  if (!T.data) return <div className="shell tv"><main className="tv-main"><section><p className="tv-lead">Connecting to room {T.code}…</p>{T.err && <p className="tv-note" role="status">{T.err}</p>}</section></main></div>;
+  const plain = (body: React.ReactNode) => <TvCanvas fit={fit} className="shell tv"><main className="tv-main tv-solo"><section className="tv-stage">{body}</section></main></TvCanvas>;
+  if (T.gone) return plain(<><h1 className="tv-big">Omertà</h1><p className="tv-lead">{T.err}</p><a className="btn" href="/tv" style={{ marginTop: 28 }} autoFocus>Type a room code</a></>);
+  if (!T.data) return plain(<><p className="tv-lead">Connecting to room {T.code}…</p>{T.err && <p className="tv-note" role="status">{T.err}</p>}</>);
 
   // full-screen moments: last words, then the ballots one by one (once per screen)
-  if (pv.lastWords) return <LastWords name={pv.lastWords.name} endsAt={T.lw ? T.lw.end : pv.lastWords.endsAt} total={pv.lastWords.total} />;
+  if (pv.lastWords) return <TvCanvas fit={fit} className="tv tv-drama"><LastWords name={pv.lastWords.name} endsAt={T.lw ? T.lw.end : pv.lastWords.endsAt} total={pv.lastWords.total} /></TvCanvas>;
   if (pv.voteReveal && !T.seen.has(pv.voteReveal.key)) {
     const k = pv.voteReveal.key; const done = () => { T.seen.add(k); emit(); };
-    return <RevealOnce key={k} r={pv.voteReveal} onDone={done} />;
+    return <TvCanvas fit={fit} className="tv tv-drama"><RevealOnce key={k} r={pv.voteReveal} onDone={done} /></TvCanvas>;
   }
+  const ended = pv.phase === "ended" && pv.result; // the final reveal takes the whole width
   return (
-    <div className="shell tv">
+    <TvCanvas fit={fit} className="shell tv">
       <header className="tv-top">
         <span className="wordmark">Omertà</span>
         <span className="tv-dim">Room <b className="num" style={{ color: "var(--ink)", letterSpacing: "0.08em" }}>{T.code}</b>{pv.phase !== "setup" ? ` · join at ${location.host}/play` : ""}</span>
@@ -239,11 +270,11 @@ export default function StageApp() {
           <button className="btn sm ghost" onClick={goFull}><Icon name={T.full ? "x" : "eye"} size="sm" />{T.full ? "Exit full screen" : "Full screen"}</button>
         </span>
       </header>
-      <main className="tv-main">
-        <div className="tv-stage"><Main pv={pv} seats={seats} />{T.err && <p className="tv-note">{T.err}</p>}</div>
-        <Side pv={pv} seats={seats} />
+      <main className={`tv-main${ended ? " tv-solo" : ""}`}>
+        <Shrink on={big} className="tv-stage"><Main pv={pv} seats={seats} photos={photos} big={big} />{T.err && <p className="tv-note">{T.err}</p>}</Shrink>
+        {!ended && <Shrink on={big} className="tv-sidebox"><Side pv={pv} seats={seats} photos={photos} /></Shrink>}
       </main>
-    </div>
+    </TvCanvas>
   );
 }
 /** The ballots, revealed on their own; the screen moves on by itself a few seconds after the last one. */

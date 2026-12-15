@@ -404,38 +404,128 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .vm td.miss { color: var(--ink-2); }
 
 /* ---------- the stage screen: a TV or projector the whole table can read from across the room ---------- */
-.tv { background: var(--ground); color: var(--ink); }
-.tv-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 18px clamp(16px, 3vw, 48px); }
-.tv-top .wordmark { font-size: clamp(1.4rem, 2vw, 2rem); }
+.tv { --u: 1vw; --v: 1vh; background: var(--ground); color: var(--ink); } /* --u, --v: 1% of the screen; on the TV canvas, 1% of the canvas */
+.tv-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 18px clamp(16px, calc(3 * var(--u)), 48px); }
+.tv-top .wordmark { font-size: clamp(1.4rem, calc(2 * var(--u)), 2.2rem); }
 .tv-top > .tv-dim { flex: 1; min-width: 160px; }
-.tv-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 3vw, 56px); padding: clamp(12px, 3vh, 40px) clamp(16px, 4vw, 72px) clamp(24px, 5vh, 64px); align-items: start; }
+.tv-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, calc(3 * var(--u)), 56px); padding: clamp(12px, calc(3 * var(--v)), 40px) clamp(16px, calc(4 * var(--u)), 72px) clamp(24px, calc(5 * var(--v)), 64px); align-items: start; }
 @media (min-width: 1000px) { .tv-main { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
-.tv-stage { min-width: 0; padding-top: clamp(8px, 6vh, 90px); }
-.tv-mega { font-size: clamp(3.6rem, 11vw, 11rem); font-weight: 760; font-stretch: 76%; letter-spacing: -0.035em; line-height: 0.88; text-wrap: balance; overflow-wrap: anywhere; }
-.tv-big { font-size: clamp(2.6rem, 6.5vw, 6.5rem); font-weight: 740; font-stretch: 80%; letter-spacing: -0.03em; line-height: 0.95; text-wrap: balance; }
-.tv-kicker { font-size: clamp(0.95rem, 1.4vw, 1.4rem); font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px; }
-.tv-lead { font-size: clamp(1.25rem, 2.6vw, 2.6rem); line-height: 1.25; margin-top: clamp(14px, 2.4vh, 28px); max-width: 30ch; text-wrap: pretty; }
-.tv-sub { font-size: clamp(1rem, 1.6vw, 1.6rem); color: var(--ink-2); margin-top: 14px; max-width: 44ch; }
-.tv-dim { color: var(--ink-2); font-size: clamp(0.9rem, 1.2vw, 1.15rem); }
-.tv-label { font-size: clamp(0.85rem, 1.1vw, 1.1rem); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
-.tv-code { font-size: clamp(3rem, 8vw, 8rem); font-weight: 760; letter-spacing: 0.12em; line-height: 1; margin-top: clamp(16px, 3vh, 36px); }
-.tv-join { display: flex; gap: clamp(20px, 4vw, 64px); align-items: center; flex-wrap: wrap; }
+.tv-main.tv-solo { grid-template-columns: minmax(0, 1fr); }
+.tv-stage { min-width: 0; padding-top: clamp(8px, calc(6 * var(--v)), 90px); }
+.tv-mega { font-size: clamp(3.6rem, calc(11 * var(--u)), 11rem); font-weight: 760; font-stretch: 76%; letter-spacing: -0.035em; line-height: 0.88; text-wrap: balance; overflow-wrap: anywhere; }
+.tv-big { font-size: clamp(2.6rem, calc(6.5 * var(--u)), 6.5rem); font-weight: 740; font-stretch: 80%; letter-spacing: -0.03em; line-height: 0.95; text-wrap: balance; }
+.tv-kicker { font-size: clamp(0.95rem, calc(1.4 * var(--u)), 1.5rem); font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px; }
+.tv-lead { font-size: clamp(1.25rem, calc(2.6 * var(--u)), 2.6rem); line-height: 1.25; margin-top: clamp(14px, calc(2.4 * var(--v)), 28px); max-width: 30ch; text-wrap: pretty; }
+.tv-sub { font-size: clamp(1rem, calc(1.6 * var(--u)), 1.7rem); color: var(--ink-2); margin-top: 14px; max-width: 44ch; }
+.tv-dim { color: var(--ink-2); font-size: clamp(0.9rem, calc(1.2 * var(--u)), 1.3rem); }
+.tv-label { font-size: clamp(0.85rem, calc(1.1 * var(--u)), 1.2rem); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+.tv-code { font-size: clamp(3rem, calc(8 * var(--u)), 8.5rem); font-weight: 760; letter-spacing: 0.12em; line-height: 1; margin-top: clamp(16px, calc(3 * var(--v)), 36px); }
+.tv-join { display: flex; gap: clamp(20px, calc(4 * var(--u)), 64px); align-items: center; flex-wrap: wrap; }
 .tv-join > div { flex: 1 1 320px; min-width: 0; }
-.tv-news { margin-top: clamp(20px, 4vh, 48px); padding-top: 18px; border-top: 2px solid color-mix(in oklab, var(--ink) 18%, transparent); }
-.tv-line { font-size: clamp(1.2rem, 2.2vw, 2.2rem); margin-top: 10px; }
+.tv-news { margin-top: clamp(20px, calc(4 * var(--v)), 48px); padding-top: 18px; border-top: 2px solid color-mix(in oklab, var(--ink) 18%, transparent); }
+.tv-line { font-size: clamp(1.2rem, calc(2.2 * var(--u)), 2.3rem); margin-top: 10px; }
 .tv-cause { color: var(--ink-2); }
-.tv-note { font-size: clamp(1rem, 1.6vw, 1.5rem); color: var(--ink-2); margin-top: 12px; }
+.tv-note { font-size: clamp(1rem, calc(1.6 * var(--u)), 1.6rem); color: var(--ink-2); margin-top: 12px; }
 .tv-nominees { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-.tv-nominees > span { font-size: clamp(1.2rem, 2.2vw, 2.2rem); font-weight: 650; padding: 8px 22px; border-radius: 999px; background: color-mix(in oklab, var(--ink) 12%, transparent); }
-.tv-clock { font-size: clamp(2.4rem, 6vw, 6rem); font-weight: 760; margin-top: 24px; letter-spacing: 0.02em; }
-.tv-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px 22px; margin-top: clamp(22px, 4vh, 44px); }
-.tv-role { display: flex; flex-direction: column; font-size: clamp(1rem, 1.5vw, 1.4rem); }
-.tv-role span { color: var(--ink-2); }
-.tv-role.dead b { text-decoration: line-through; }
+.tv-nominees > span { font-size: clamp(1.2rem, calc(2.2 * var(--u)), 2.3rem); font-weight: 650; padding: 8px 22px; border-radius: 999px; background: color-mix(in oklab, var(--ink) 12%, transparent); }
+.tv-clock { font-size: clamp(2.4rem, calc(6 * var(--u)), 6.5rem); font-weight: 760; margin-top: 24px; letter-spacing: 0.02em; }
 .tv-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .tv-panel { background: color-mix(in oklab, var(--ink) 7%, transparent); border-radius: 22px; padding: 18px 20px; }
 .tv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.tv-chips .chip { font-size: clamp(0.85rem, 1.1vw, 1.05rem); height: auto; min-height: 30px; padding: 4px 12px; }
+.tv-chips .chip { font-size: clamp(0.85rem, calc(1.1 * var(--u)), 1.2rem); height: auto; min-height: 30px; padding: 4px 12px; }
+
+/* the TV canvas (components/stage/TvFit.tsx): one 1920 × 1080 layout, zoomed to the screen; nothing scrolls, a part that would
+   run off the bottom shrinks instead */
+.tv-fitwrap { position: fixed; inset: 0; overflow: hidden; background: var(--ground); }
+.tv-canvas { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.tv-canvas .tv-main { min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: stretch; }
+.tv-canvas .tv-main.tv-solo { grid-template-columns: minmax(0, 1fr); }
+.tv-shrink { position: relative; height: 100%; min-height: 0; min-width: 0; overflow: hidden; }
+.tv-shrink-in { width: 100%; }
+.tv-canvas .tv-top .btn { font-size: 1.15rem; min-height: 50px; padding: 0 18px; }
+.tv-canvas .btn:focus-visible, .tv-canvas button:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
+.tv-free { min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* the vote and last words, full screen on the TV: the phone layout, sized for a room */
+.tv-canvas .stage { position: absolute; padding: 56px 72px; }
+.tv-canvas.tv-drama .stage-body, .tv-canvas.tv-drama .stage-foot { max-width: 1180px; }
+.tv-canvas.tv-drama .display { font-size: 7rem; }
+.tv-canvas.tv-drama .mega { font-size: 11rem; }
+.tv-canvas.tv-drama .lead { font-size: 2.4rem; max-width: 40ch; }
+.tv-canvas.tv-drama .title { font-size: 3rem; }
+.tv-canvas.tv-drama .small { font-size: 1.6rem; }
+.tv-canvas.tv-drama .tally-row { font-size: 2.2rem; grid-template-columns: minmax(200px, 34%) 1fr 90px; gap: 24px; }
+.tv-canvas.tv-drama .tally-row .num { font-size: 2.6rem; }
+.tv-canvas.tv-drama .tally-bar { height: 30px; border-radius: 30px; }
+.tv-canvas.tv-drama .lw-ring { width: 380px; }
+.tv-canvas.tv-drama .lw-ring b { font-size: 9rem; }
+.tv-canvas.tv-drama .btn { font-size: 1.6rem; min-height: 72px; }
+
+/* a player's card on the TV: their role's picture once the role is public */
+.tv-cards { display: flex; flex-wrap: wrap; gap: clamp(12px, calc(1.2 * var(--u)), 28px); margin-top: 18px; }
+.tv-card {
+  position: relative; width: var(--cw, 100%); display: flex; flex-direction: column; overflow: hidden; border-radius: 22px;
+  background: color-mix(in oklab, var(--ink) 8%, var(--ground));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent), inset 0 4px 0 0 var(--tc, var(--accent)), 0 18px 40px -22px rgb(0 0 0 / 0.75);
+}
+.tv-card.lg { --cw: clamp(220px, calc(19 * var(--u)), 440px); }
+.tv-card.md { --cw: clamp(160px, calc(13 * var(--u)), 300px); }
+.tv-card .ra-box { width: 100%; flex: none; border-bottom: 3px solid var(--tc, var(--accent)); }
+.tv-card-body { display: flex; flex-direction: column; gap: 2px; padding: 0.55em 0.8em 0.75em; font-size: clamp(0.95rem, calc(1.15 * var(--u)), 1.6rem); line-height: 1.2; }
+.tv-card.lg .tv-card-body { font-size: clamp(1.1rem, calc(1.5 * var(--u)), 2.1rem); }
+.tv-card.sm .tv-card-body { font-size: clamp(0.85rem, calc(0.95 * var(--u)), 1.35rem); }
+.tv-card-name { font-size: 1.25em; font-weight: 720; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.tv-card-role { font-weight: 650; color: var(--tc, var(--ink)); }
+.tv-card-role.muted, .tv-card-line { color: var(--ink-2); }
+.tv-card.dead .ra-box { filter: grayscale(0.85) brightness(0.72); }
+.tv-card.won { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent), inset 0 4px 0 0 var(--tc, var(--accent)), 0 0 0 3px var(--accent), 0 18px 40px -22px rgb(0 0 0 / 0.75); }
+.tv-won { position: absolute; top: 10px; right: 10px; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: var(--ground); font-weight: 760; font-size: clamp(0.8rem, calc(0.9 * var(--u)), 1.2rem); }
+.tv-qmark { display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--ink) 16%, #0a1033), #0a1033 70%); }
+.tv-qmark span { font-size: clamp(4rem, calc(9 * var(--u)), 9rem); font-weight: 760; line-height: 1; color: var(--ink-2); }
+.tv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, calc(11 * var(--u)), 240px), 1fr)); gap: clamp(10px, calc(1 * var(--u)), 22px); margin-top: clamp(18px, calc(3 * var(--v)), 40px); }
+.tv-end .tv-lead { max-width: 60ch; }
+/* the final reveal: every card turns over in turn */
+.tv-turn { perspective: 1400px; }
+.tv-turn-in { position: relative; height: 100%; transform-style: preserve-3d; animation: tv-turn 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 0.32s + 0.8s); }
+.tv-turn-in > .tv-card { height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.tv-back { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 22px; transform: rotateY(180deg); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: repeating-linear-gradient(45deg, color-mix(in oklab, var(--ink) 10%, var(--ground)) 0 12px, color-mix(in oklab, var(--ink) 5%, var(--ground)) 12px 24px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 16%, transparent); }
+.tv-back span { font-weight: 760; font-stretch: 80%; font-size: clamp(1.1rem, calc(1.6 * var(--u)), 2rem); color: var(--ink-2); }
+@keyframes tv-turn { from { transform: rotateY(180deg); } to { transform: rotateY(0deg); } }
+/* the possible roles, as small pictures */
+.tv-minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(84px, calc(6.4 * var(--u)), 150px), 1fr)); gap: 10px; margin-top: 8px; }
+.tv-mini { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: color-mix(in oklab, var(--ink) 8%, transparent); box-shadow: inset 0 3px 0 0 var(--tc, var(--accent)); }
+.tv-mini .ra-box { width: 100%; }
+.tv-mini > span { padding: 6px 8px 8px; font-size: clamp(0.8rem, calc(0.9 * var(--u)), 1.2rem); font-weight: 650; line-height: 1.15; }
+@media (prefers-reduced-motion: reduce) { .tv-turn-in { animation: none; } }
+/* the host's TV screen sheet */
+.tvs-step { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; }
+.tvs-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 760; background: var(--ink); color: var(--ground); }
+.tvs-url { font-size: 1.35rem; font-weight: 700; margin-top: 2px; overflow-wrap: anywhere; }
+.tvs-code { font-size: 2.6rem; font-weight: 760; letter-spacing: 0.14em; line-height: 1.1; margin: 2px 0 2px; }
+/* /tv: the room code, typed with a TV remote */
+.tvj-wrap { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; align-content: center; padding: clamp(20px, calc(5 * var(--v)), 72px) clamp(16px, calc(5 * var(--u)), 96px); }
+.tv-canvas .tvj-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 72px; align-items: center; }
+@media (min-width: 1000px) { .tvj-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; } }
+.tvj-mark { display: block; font-size: clamp(1.6rem, calc(2.2 * var(--u)), 2.4rem); margin-bottom: clamp(18px, calc(4 * var(--v)), 48px); color: var(--ink-2); }
+.tvj-slots { display: flex; gap: clamp(8px, calc(1 * var(--u)), 20px); margin-top: clamp(20px, calc(4 * var(--v)), 48px); }
+.tvj-slot { width: clamp(52px, calc(6.4 * var(--u)), 128px); aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 18px; font-size: clamp(2.2rem, calc(5 * var(--u)), 5.4rem); font-weight: 760; letter-spacing: 0; color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 9%, transparent); box-shadow: inset 0 -4px 0 0 color-mix(in oklab, var(--ink) 22%, transparent); }
+.tvj-slot.next { box-shadow: inset 0 -4px 0 0 var(--accent), 0 0 0 3px color-mix(in oklab, var(--accent) 55%, transparent); }
+.tvj-say { min-height: 1.5em; }
+.tvj-say.warn { color: var(--blood); }
+.tvj-last { margin-top: 18px; font-size: clamp(1.05rem, calc(1.4 * var(--u)), 1.6rem); min-height: 64px; padding: 0 28px; }
+.tvj-pad { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(6px, calc(0.7 * var(--u)), 14px); }
+.tvj-key { min-height: clamp(48px, calc(8.6 * var(--v)), 104px); border: 0; border-radius: 16px; font: inherit; font-weight: 720; font-size: clamp(1.3rem, calc(2.2 * var(--u)), 2.6rem); color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 10%, transparent); cursor: pointer; transition: transform 0.12s var(--ease), background 0.12s; }
+.tvj-key:hover { background: color-mix(in oklab, var(--ink) 16%, transparent); }
+.tvj-key:focus-visible, .tvj-key:focus { outline: 4px solid var(--accent); outline-offset: 2px; background: color-mix(in oklab, var(--accent) 26%, transparent); transform: scale(1.06); }
+.tvj-key:disabled { color: var(--ink-2); background: color-mix(in oklab, var(--ink) 5%, transparent); cursor: default; transform: none; }
+.tvj-key.wide { grid-column: span 3; font-size: clamp(1rem, calc(1.5 * var(--u)), 1.8rem); }
+.tvj-key.wide.go { grid-column: span 2; }
+.tvj-key.go:not(:disabled) { background: var(--accent); color: var(--ground); }
+.tvj-hint { grid-column: 1 / -1; margin-top: 10px; }
 
 /* ---------- the role cards page: every possible role as a card that turns over ---------- */
 html.rs-locked, html.rs-locked body { overflow: hidden; }
@@ -513,6 +603,56 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 .rs-foot { margin: 40px 0 28px; display: grid; gap: 6px; color: var(--ink-2); }
 .rs-foot a { color: var(--accent); font-weight: 620; }
 @media (prefers-reduced-motion: reduce) { .rs-big, .rs-inner, .rs-zoom, .rs-card, .rs-row summary > svg:last-child { transition: none; } }
+.rs-facetext { display: flex; flex-direction: column; align-items: center; gap: inherit; flex: 1; width: 100%; min-height: 0; }
+/* laptops, desktops and TVs: use the width — more and bigger cards, a bigger turned card */
+@media (min-width: 1000px) {
+  .shell.rs .page { max-width: min(100%, 1680px); padding-left: clamp(20px, 3vw, 64px); padding-right: clamp(20px, 3vw, 64px); }
+  .shell.rs .rs-hero, .shell.rs .rs-rules, .shell.rs .rs-list, .shell.rs .rs-foot { max-width: 760px; }
+  .rs-grid { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 18px; }
+  .rs-big { width: min(100%, 520px); height: min(calc(100dvh - 48px), 820px); }
+}
+/* big screens far away (a TV browser, a 4K monitor at 100%): everything a size up */
+@media (min-width: 1800px) {
+  html:has(.shell.rs) { font-size: 18px; }
+  .shell.rs { font-size: 19px; }
+  .rs-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; }
+  .rs-big { width: min(100%, 620px); height: min(calc(100dvh - 64px), 980px); }
+  .shell.rs .topbar, .rs-closebar .iconbtn { zoom: 1.15; }
+  .shell.rs .rs-hero, .shell.rs .rs-rules, .shell.rs .rs-list, .shell.rs .rs-foot { max-width: 960px; }
+}
+@media (min-width: 2600px) {
+  html:has(.shell.rs) { font-size: 28px; }
+  .shell.rs { font-size: 29px; }
+  .shell.rs .page { max-width: min(100%, 3200px); }
+  .rs-grid { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 34px; }
+  .rs-big { width: min(100%, 940px); height: min(calc(100dvh - 90px), 1500px); }
+  .shell.rs .topbar, .rs-closebar .iconbtn { zoom: 1.6; }
+  .shell.rs .rs-hero, .shell.rs .rs-rules, .shell.rs .rs-list, .shell.rs .rs-foot { max-width: 1340px; }
+}
+/* a phone held sideways: the picture on the left, the words on the right */
+@media (orientation: landscape) and (max-height: 520px) {
+  .rs-zoom { padding: 10px; }
+  .rs-big { --bh: calc(100dvh - 20px); width: min(100%, 860px); height: var(--bh); }
+  .rs-front { display: grid; grid-template-columns: 42% minmax(0, 1fr); padding: 0; gap: 0; text-align: left; }
+  .rs-front .ra-box { grid-area: 1 / 1; height: 100%; aspect-ratio: auto; margin: 0; border-bottom: 0; border-right: 5px solid var(--tc, var(--accent)); }
+  .rs-front .rs-facetext { grid-area: 1 / 2; align-items: flex-start; justify-content: center; gap: 14px; padding: 0 30px; }
+  .rs-front .rs-name, .rs-front .rs-short { padding: 0; }
+  .rs-front .rs-name { font-size: 3.4rem; }
+  .rs-front .rs-short { font-size: 2.2rem; }
+  .rs-front .team { margin-top: 10px; font-size: 1.9rem; }
+  .rs-back { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: start; padding: 0; }
+  .rs-banner { grid-area: 1 / 1; position: sticky; top: 0; height: var(--bh); margin: 0; }
+  .rs-banner .ra-box { aspect-ratio: auto; height: 100%; }
+  .rs-banner::after { inset: 0 0 0 auto; width: 30%; height: auto; background: linear-gradient(to right, transparent, color-mix(in oklab, var(--ink) 13%, var(--ground))); }
+  .rs-text { grid-area: 1 / 2; padding: 16px 20px 16px; }
+  .rs-closebar { grid-area: 1 / 2; margin-right: 0; }
+  .rs-closebar .iconbtn { margin: 8px 8px 0 0; }
+  .rs-backhead { margin-top: 0; padding-right: 48px; }
+  .rs-title { font-size: 1.7rem; }
+}
+/* pictures that move: keep them on their own layer so a big screen pans them smoothly */
+.ra-box { contain: paint; }
+.ra-box.play .ra-photo { will-change: transform; }
 
 /* ---------- role art: original animated scenes for the role cards (components/roles/RoleArt.tsx) ---------- */
 .ra-box { position: relative; aspect-ratio: 16 / 15; overflow: hidden; background: #0a1033; }
