@@ -250,15 +250,42 @@ export function openReveal(ids: string[], after?: () => void) { A.ui.overlay = {
 export function revealAll() { if (!A.s.setup.dealt) { toast("Deal the roles first."); return; } openReveal(A.s.players.map(p => p.id), () => { A.s.setup.revealed = true; save(); emit(); }); }
 function nightFalls() {
   Sound.night(); A.ui.overlay = { type: "cine", kind: "night", n: A.s.night };
-  const first = E.nightSteps(A.s)[0]; narrate(`${openLine(A.s)} ${first ? wakeLine(A.s, first) : CLOSE_LINE}`);
+  const first = E.nightSteps(A.s)[0]; narrateStep(`${openLine(A.s)} ${first ? wakeLine(A.s, first) : CLOSE_LINE}`, first);
 }
 /* ---------- the narrator ---------- */
 /** Read a line aloud when the narrator is on. */
-export function narrate(text: string) { if (A.prefs.voice) Voice.say(text); }
+export function narrate(text: string, onEnd?: () => void) { if (A.prefs.voice) Voice.say(text, onEnd); }
+/** A step with nothing to record tonight: a role called only as a bluff, an ability that can't be used tonight (the Vigilante on
+ *  Night 1), or a player busy carrying out the faction's kill. The narrator calls it like any other — then carries on by itself. */
+export function quietStep(st?: NightStep): boolean {
+  if (!st) return false; if (st.type === "bluff") return true; if (st.type !== "player") return false;
+  if (A.s.actions.some(a => (a.key === "mafia" || a.key === "vampire") && a.actor === st.actor)) return true;
+  return !(st.abilities || []).some(a => a.ok);
+}
+let autoT: ReturnType<typeof setTimeout> | null = null;
+function stopAuto() { if (autoT) clearTimeout(autoT); autoT = null; A.ui.autoNext = null; }
+/** Waits as long as a real call would (and not always the same, so nobody can time it), then sends the role back to sleep. */
+function armAuto(key: string) {
+  const cur = nightCurrent(); if (!A.prefs.voice || A.s.phase !== "night" || !cur || cur.key !== key || !quietStep(cur)) { if (A.ui.autoNext) { A.ui.autoNext = null; emit(); } return; }
+  const ms = 4000 + Math.floor(Math.random() * 3000); A.ui.autoNext = { key, at: Date.now() + ms }; emit();
+  autoT = setTimeout(() => {
+    autoT = null; const c = nightCurrent(); const ov = A.ui.overlay;
+    if (!A.ui.autoNext || A.ui.autoNext.key !== key || !c || c.key !== key || A.s.phase !== "night" || (ov && ov.type !== "cine")) { A.ui.autoNext = null; emit(); return; }
+    A.ui.autoNext = null; nightSkip();
+  }, ms);
+}
+/** The host taps "Wait": the narrator stays on this step until they move on. */
+export function autoHold() { stopAuto(); emit(); }
+/** Reads the line for moving to `next`; on a quiet step the narrator then moves on by itself. */
+function narrateStep(line: string, next?: NightStep) {
+  stopAuto(); if (!A.prefs.voice) return;
+  if (next && quietStep(next)) { A.ui.autoNext = { key: next.key, at: null }; Voice.say(line, () => armAuto(next.key)); }
+  else Voice.say(line);
+}
 export function speak(text: string) { Sound.unlock(); Voice.say(text); }
 export function voiceToggle() {
   A.prefs.voice = !A.prefs.voice; savePrefs(); emit();
-  if (A.prefs.voice) Voice.say("The narrator is on."); else Voice.stop();
+  if (A.prefs.voice) Voice.say("The narrator is on."); else { stopAuto(); Voice.stop(); emit(); }
 }
 export function startGame() {
   if (!A.s.setup.dealt) { toast("Deal the roles first."); return; }
@@ -286,12 +313,12 @@ export function pinKey(d: string) {
 export function nightUi() { const s = A.s; if (!s.nightUi || s.nightUi.night !== s.night) s.nightUi = { night: s.night, visited: {} }; return s.nightUi; }
 export function stepState(st: NightStep): "" | "done" | "skip" { const s = A.s; if (s.actions.some(a => a.key === st.key)) return "done"; return nightUi().visited[st.key] ? "skip" : ""; }
 export function nightCurrent(): NightStep | undefined { return E.nightSteps(A.s)[A.ui.nightIdx]; }
-export function nightStep(i: number) { A.ui.nightIdx = Math.max(0, i); A.ui.draft = null; emit(); }
+export function nightStep(i: number) { stopAuto(); A.ui.nightIdx = Math.max(0, i); A.ui.draft = null; emit(); }
 function nightAdvance() {
   const steps = E.nightSteps(A.s); const prev = steps[A.ui.nightIdx]; let i = A.ui.nightIdx + 1;
   while (i < steps.length && stepState(steps[i])) i++;
   A.ui.nightIdx = i; A.ui.draft = null; emit(); top0();
-  narrate(`${prev ? sleepLine(prev) + " " : ""}${steps[i] ? wakeLine(A.s, steps[i]) : CLOSE_LINE}`);
+  narrateStep(`${prev ? sleepLine(prev) + " " : ""}${steps[i] ? wakeLine(A.s, steps[i]) : CLOSE_LINE}`, steps[i]);
 }
 export function initDraft(st: NightStep) {
   const s = A.s; const ex = s.actions.find(a => a.key === st.key);

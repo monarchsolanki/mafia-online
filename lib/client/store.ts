@@ -23,7 +23,7 @@ export type View = "home" | "command" | "players" | "timeline" | "roles" | "sett
 export interface Ui {
   view: View; backTo: View | null; setupStep: number; nightIdx: number; draft: any; sheet: Sheet; overlay: Overlay;
   libQuery: string; libFilter: string; poolTab: string; poolQuery: string; tlMode: "all" | "public"; pfilter: "all" | "alive" | "dead";
-  annFormat: string | null; annCustom: string; twistIdx: number; showAssign: boolean; peek: Record<string, boolean>; delivered: Record<string, boolean>;
+  annFormat: string | null; annCustom: string; twistIdx: number; showAssign: boolean; peek: Record<string, boolean>; delivered: Record<string, boolean>; autoNext: { key: string; at: number | null } | null;
   timer: { running: boolean; left: number; endAt: number; total: number } | null; pin: string; bulk: boolean; promptSel: Record<string, string>;
   debug: boolean; toast: string | null; quickN: number;
 }
@@ -38,7 +38,7 @@ export const A = {
   groups: [] as Group[],
   ui: {
     view: "home", backTo: null, setupStep: 0, nightIdx: 0, draft: null, sheet: null, overlay: null, libQuery: "", libFilter: "all", poolTab: "town", poolQuery: "",
-    tlMode: "all", pfilter: "all", annFormat: null, annCustom: "", twistIdx: 0, showAssign: false, peek: {}, delivered: {}, timer: null, pin: "", bulk: false, promptSel: {},
+    tlMode: "all", pfilter: "all", annFormat: null, annCustom: "", twistIdx: 0, showAssign: false, peek: {}, delivered: {}, autoNext: null, timer: null, pin: "", bulk: false, promptSel: {},
     debug: false, toast: null, quickN: 10,
   } as Ui,
 };
@@ -118,7 +118,7 @@ export function confirmSheet(o: { title: string; body?: string; ok?: string; dan
 export const top0 = () => { try { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); } catch { window.scrollTo(0, 0); } };
 
 export function resetUi() {
-  Object.assign(A.ui, { nightIdx: 0, draft: null, sheet: null, peek: {}, showAssign: false, delivered: {}, timer: null, promptSel: {}, annFormat: null, annCustom: "" });
+  Object.assign(A.ui, { nightIdx: 0, draft: null, sheet: null, peek: {}, showAssign: false, delivered: {}, autoNext: null, timer: null, promptSel: {}, annFormat: null, annCustom: "" });
 }
 
 /* ---------- small helpers used across views ---------- */

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
 import type { NightStep } from "@/lib/engine/engine";
 import { A, emit, undo, P, role, plural, fmtDur, teamName, toast } from "@/lib/client/store";
@@ -168,6 +169,21 @@ function SayAgain({ st }: { st: NightStep }) {
   return <button className="iconbtn" onClick={() => act.speak(wakeLine(A.s, st))} aria-label="Read this call aloud" title="Read this call aloud" style={{ verticalAlign: "middle", marginLeft: 8 }}><Icon name="volume" size="sm" /></button>;
 }
 
+/** With the narrator on, a step with nothing to record moves on by itself after a pause; the host can hold it. */
+function AutoNote({ st }: { st: NightStep }) {
+  const a = A.ui.autoNext; const [, tick] = useState(0);
+  const live = !!a && a.key === st.key && !!a.at;
+  useEffect(() => { if (!live) return; const i = setInterval(() => tick(x => x + 1), 250); return () => clearInterval(i); }, [live]);
+  if (!a || a.key !== st.key) return null;
+  const left = a.at ? Math.max(0, Math.ceil((a.at - Date.now()) / 1000)) : null;
+  return (
+    <p className="note" role="status" style={{ marginTop: 12, alignItems: "center" }}><Icon name="volume" size="sm" />
+      <span className="grow">{left === null ? "The narrator is calling this role…" : `Nothing to record — the narrator sends them back to sleep in ${left}s.`}</span>
+      <button className="btn sm ghost" onClick={act.autoHold}>Wait</button>
+    </p>
+  );
+}
+
 function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: number }) {
   const s = A.s; const d = act.draftFor(st);
   let inner: React.ReactNode = null, can = false, okLabel = "Confirm", head: React.ReactNode = null;
@@ -183,6 +199,7 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
     return (<>
       <h2 className="display">{st.title}, wake up.<SayAgain st={st} /></h2>
       <p className="lead" style={{ marginTop: 10 }}>No one alive holds this role. Call it as usual, pause a few seconds, then send them back to sleep — the table can’t tell.</p>
+      <AutoNote st={st} />
       {nav}
       {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
     </>);
@@ -218,6 +235,17 @@ function StepPanel({ st, idx, total }: { st: NightStep; idx: number; total: numb
       return (<>
         {head}
         <p className="note warn" style={{ marginTop: 16 }}><Icon name="info" size="sm" /><span><b>{actor.name} is carrying out tonight’s {carrying.key === "mafia" ? "Mafia kill" : "Vampire bite"}</b> (on {E.pname(s, carrying.targets[0])}), so their own {r.name} ability doesn’t happen. Wake them anyway so the table can’t tell. To use their ability instead, pick a different carrier in the {carrying.key === "mafia" ? "Mafia" : "Vampire"} step.</span></p>
+        <AutoNote st={st} />
+        {nav}
+        {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
+      </>);
+    }
+    if (!abs.some(a => a.ok)) { // nothing they can do tonight (the Vigilante on Night 1): call them, pause, move on
+      const why = Array.from(new Set(abs.map(a => a.why).filter(Boolean))).join("; ");
+      return (<>
+        {head}
+        <p className="note" style={{ marginTop: 16 }}><Icon name="info" size="sm" /><span>{why || "Nothing to do tonight"}. Wake them anyway so nobody can tell, then move on.</span></p>
+        <AutoNote st={st} />
         {nav}
         {dock(<button className="btn primary grow" onClick={act.nightSkip}><Icon name="check" />Called — next</button>, null)}
       </>);
