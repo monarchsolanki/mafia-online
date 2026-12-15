@@ -11,13 +11,13 @@ import { DeathScene } from "@/components/fx/DeathScene";
 import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function AutoHide({ onHide }: { onHide: () => void }) {
-  const [left, setLeft] = useState(20);
+function AutoHide({ onHide, secs = 20 }: { onHide: () => void; secs?: number }) {
+  const [left, setLeft] = useState(secs);
   useEffect(() => {
     const i = setInterval(() => setLeft(l => l - 1), 1000);
-    const t = setTimeout(onHide, 20000);
+    const t = setTimeout(onHide, secs * 1000);
     return () => { clearInterval(i); clearTimeout(t); };
-  }, [onHide]);
+  }, [onHide, secs]);
   return <p className="countdown" aria-live="polite">Hides by itself in {left}s</p>;
 }
 
@@ -51,7 +51,7 @@ function PrivateFlow({ ov }: { ov: any }) {
         <div className="stage-body">
           <p className="kick">Pass the phone to</p>
           <h1 className="mega develop" key={pid}>{p.name}</h1>
-          <p className="lead" style={{ marginTop: 6 }}>{ov.type === "reveal" ? "Only you should see the next screen. Shield it, then hold to see your role." : "You have private information from the night. Hold to read it."}</p>
+          <p className="lead" style={{ marginTop: 6 }}>{ov.type === "reveal" ? "Only you should see the next screen. Shield it, then hold to see your role." : ov.passLine || (ov.messages.some((m: any) => m.newRole) ? "You have private information from the night — and a new role. Hold to read it." : "You have private information from the night. Hold to read it.")}</p>
           {ov.type === "reveal" && remaining > 1 && <p className="tiny muted">{remaining} players left to see their role</p>}
         </div>
         <div className="stage-foot">
@@ -63,13 +63,16 @@ function PrivateFlow({ ov }: { ov: any }) {
     );
   }
   if (ov.type === "private") {
+    // a role change shows the whole new card, not just a sentence: the player has to know what they can do now
+    const changed = ov.messages.some((m: any) => m.newRole);
     return (
       <div className="stage" role="dialog" aria-modal="true" aria-label="Private result">
-        <div className="stage-body">
+        <div className="stage-body" style={changed ? { justifyContent: "flex-start", paddingTop: "4vh" } : undefined}>
           <p className="kick">{p.name}{ov.title ? " · " + ov.title : ""}</p>
-          <h2 className="display develop">Your night.</h2>
+          <h2 className="display develop">{ov.heading || "Your night."}</h2>
           {ov.messages.length ? <div className="stack" style={{ marginTop: 8 }}>{ov.messages.map((m: any, i: number) => <p key={i} className="title" style={{ fontWeight: 560 }}>{m.text}</p>)}</div> : <p className="lead">Nothing to report tonight.</p>}
-          <AutoHide onHide={act.overlayHide} />
+          {changed && <div className="newrole"><p className="label">Your new role</p><RoleCard c={E.playerCard(A.s, pid)} /></div>}
+          <AutoHide onHide={act.overlayHide} secs={changed ? 60 : 20} />
         </div>
         <div className="stage-foot"><button className="btn block primary" onClick={act.overlayHide}><Icon name="eyeoff" />Hide</button></div>
       </div>

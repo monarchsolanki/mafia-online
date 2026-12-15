@@ -265,13 +265,30 @@ function NightSummary({ steps }: { steps: NightStep[] }) {
   </>);
 }
 
+/* ---------- role changes outside the night: a promotion after an execution, a ward lost to the Hunter, the Game Master's own change ---------- */
+function RoleNewsDue() {
+  const due = act.roleNewsDue(); if (!due.length) return null;
+  return (
+    <section className="stack" style={{ marginBottom: 22, gap: 10 }} aria-label="New roles to show">
+      {due.map(r => { const p = P(r.pid); return (
+        <div key={r.key} className="note warn" style={{ alignItems: "flex-start" }}><Icon name="swap" size="sm" />
+          <span className="grow"><b>{p.name}’s role has changed</b> — {role(r.from).name} → {role(r.to).name}. Show them their new card in private.
+            <span className="row" style={{ marginTop: 10 }}><button className="btn sm primary" onClick={() => act.showRoleNews(r.key)}><Icon name="eye" size="sm" />Show {p.name}</button><button className="btn sm ghost" onClick={() => act.markRoleTold([r.key])}>Told them</button></span>
+          </span>
+        </div>); })}
+    </section>
+  );
+}
+
 /* ---------- dawn ---------- */
 function Dawn() {
   const s = A.s; const N = s.night; const rep = s.reports[N] || { deaths: [], saves: [], messages: [], lines: [], publicNotes: [] };
   const fmt = A.ui.annFormat || act.defaultFormat();
   const byTo: Record<string, typeof rep.messages> = {}; for (const m of rep.messages) (byTo[m.to] = byTo[m.to] || []).push(m);
   const lastIsResolve = A.hist.length && /^Resolve Night/.test(A.hist[A.hist.length - 1].label);
+  const changedTo = (pid: string) => (s.roleNews || []).filter(r => r.pid === pid && r.night === N);
   return (<>
+    <RoleNewsDue />
     <section>
       <h2 className="title">What happened</h2>
       {rep.deaths.length ? <div className="list" style={{ marginTop: 8 }}>{rep.deaths.map(d => (
@@ -291,7 +308,7 @@ function Dawn() {
       {Object.keys(byTo).length ? <div className="list" style={{ marginTop: 8 }}>{Object.keys(byTo).map(pid => { const p = P(pid); const k = N + ":" + pid; const done = A.ui.delivered[k];
         return (
           <div className="li" key={pid} style={{ alignItems: "flex-start" }}>
-            <span className="grow"><b>{p.name}{done && <span className="chip muted" style={{ height: 22, marginLeft: 8 }}>Told</span>}</b><span>{role(p.roleId).name}{p.alive ? "" : " · dead"}</span>
+            <span className="grow"><b>{p.name}{changedTo(pid).length > 0 && <span className="chip solid" style={{ height: 22, marginLeft: 8 }}>New role</span>}{done && <span className="chip muted" style={{ height: 22, marginLeft: 8 }}>Told</span>}</b><span>{changedTo(pid).length ? `${role(changedTo(pid)[0].from).name} → ${role(p.roleId).name}` : role(p.roleId).name}{p.alive ? "" : " · dead"}</span>
               {byTo[pid].map((m, i) => <span key={i} style={{ color: "var(--ink)", marginTop: 4 }}>{m.text}</span>)}
               <span className="row" style={{ marginTop: 10 }}><button className="btn sm primary" onClick={() => act.showPrivate(pid)}><Icon name="eye" size="sm" />Show {p.name}</button><button className="btn sm ghost" onClick={() => act.markDelivered(k)}>{done ? "Not told yet" : "Told them"}</button></span>
             </span>
@@ -409,6 +426,7 @@ function Day() {
   const bm = s.players.filter(p => p.alive && p.fx.blackmailed === s.day), sl = s.players.filter(p => p.alive && E.isSilenced(s, p));
   const notes = s.publicNotes.filter(n => n.ph === "D" + s.day);
   return (<>
+    <RoleNewsDue />
     {(bm.length || sl.length || notes.length) ? (
       <section style={{ marginBottom: 22 }}>
         <h2 className="label">Read out today</h2>

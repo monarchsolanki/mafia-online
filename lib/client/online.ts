@@ -115,9 +115,19 @@ function phoneChat(s: Game, p: Player): any {
 export function playerView(s: Game, p: Player): any {
   const hide = hiddenAtDawn(s);
   const v: any = { id: p.id, name: p.name, alive: s.phase === "setup" || p.alive || hide.has(p.id) };
-  if (p.roleId && (s.setup.dealt || s.phase !== "setup")) v.card = E.playerCard(s, p.id);
   // a night's private results reach the phone once the Game Master starts the following day
   const upTo = s.phase === "day" || s.phase === "ended" ? s.day : Math.max(0, s.night - 1);
+  if (p.roleId && (s.setup.dealt || s.phase !== "setup")) v.card = E.playerCard(s, p.id);
+  // a role change from a night arrives with that night's results; until then the phone keeps the old card, so it
+  // neither tells early nor shows a role the Game Master might still undo
+  const mine = (s.roleNews || []).filter(r => r.pid === p.id);
+  const held = mine.find(r => r.night != null && r.night > upTo);
+  if (held && v.card) {
+    const was = Object.assign({}, p, { roleId: held.from, team: held.fromTeam, uses: held.fromUses, meta: held.fromFake ? Object.assign({}, p.meta, { fake: held.fromFake }) : p.meta });
+    v.card = E.playerCard(Object.assign({}, s, { players: s.players.map(q => (q.id === p.id ? was : q)) }), p.id);
+  }
+  const shown = (id: string, fake: string | null) => E.getRole(s, id === "drunk" && fake ? fake : id).name; // a Drunk only ever sees the role they believe in
+  v.roleNews = mine.filter(r => r.night == null || r.night <= upTo).map(r => ({ key: r.key, from: shown(r.from, r.fromFake), to: shown(r.to, r.toFake), text: r.text, night: r.night }));
   v.results = [];
   for (let n = upTo; n >= 1; n--) {
     const rep = s.reports[n]; if (!rep) continue;
