@@ -140,8 +140,12 @@ function PossibleSheet() {
       </div>
       <p className="small" style={{ marginTop: 14 }}>{list.length} roles listed{nDec ? ` · ${nDec} decoy${nDec === 1 ? "" : "s"} — only you can see which` : ""}.{(s.setup.pool.drunk || 0) > 0 ? " The Drunk card is never listed." : ""}</p>
       {Online.avail && <div className="toggle" style={{ marginTop: 10 }}><div className="grow"><b id="pr-l">Show on players’ phones</b><span>Joined phones list these roles once the cards are dealt. The decoy marks never leave this device.</span></div><button className="switch" role="switch" aria-checked={!!s.config.shareRoles} aria-labelledby="pr-l" onClick={act.toggleShareRoles} /></div>}
-      <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn sm primary" onClick={act.sharePossible} disabled={!list.length}><Icon name="share" size="sm" />Share the list</button>
+      <h3 className="label" style={{ marginTop: 20 }}>Share with the table</h3>
+      <p className="small muted" style={{ marginTop: 4 }}>One link for the group chat: every role here becomes a card that turns over to show what it does, how it wins and how to play it. Decoys look like every other card.</p>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button className="btn sm primary" onClick={act.shareCards} disabled={!list.length}><Icon name="share" size="sm" />Share the cards</button>
+        <button className="btn sm" onClick={act.openCards} disabled={!list.length}><Icon name="eye" size="sm" />Open</button>
+        <button className="btn sm" onClick={act.sharePossible} disabled={!list.length}><Icon name="copy" size="sm" />Copy as text</button>
         <button className="btn sm" onClick={act.printPossible} disabled={!list.length}><Icon name="printer" size="sm" />Print</button>
       </div>
     </>

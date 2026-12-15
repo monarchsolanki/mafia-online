@@ -8,6 +8,7 @@ import { Sound } from "./sound";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
 import { Cloud } from "./cloud";
+import { sheetPath } from "./rolesheet";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -171,6 +172,15 @@ export function possibleText(): string {
   const town = g(x => x.team === "town"), mafia = g(x => x.team === "mafia"), other = g(x => x.team !== "town" && x.team !== "mafia");
   return ["Roles that might be in play:", town.length ? `Town: ${town.join(", ")}` : "", mafia.length ? `Mafia: ${mafia.join(", ")}` : "", other.length ? `Others: ${other.join(", ")}` : ""].filter(Boolean).join("\n");
 }
+/** The role-cards page for this game: every possible role as a card that turns over (decoys unmarked). */
+export function rolesLink(): string { return location.origin + sheetPath(A.s); }
+export async function shareCards() {
+  const url = rolesLink(); const text = "The roles that might be in our game — tap a card to turn it over and read about it:";
+  try { if (navigator.share) { await navigator.share({ title: "Possible roles", text, url }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Link copied — paste it into your group chat"); return; } catch { /* fall through */ }
+  openSheet("copytext", { title: "Possible roles", text: `${text} ${url}` });
+}
+export function openCards() { const w = window.open(rolesLink(), "_blank", "noopener"); if (!w) location.href = rolesLink(); }
 export async function sharePossible() {
   const text = possibleText();
   try { if (navigator.share) { await navigator.share({ title: "Roles that might be in play", text }); return; } } catch (e) { if ((e as Error).name === "AbortError") return; }

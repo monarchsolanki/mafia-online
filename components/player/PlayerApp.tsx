@@ -535,6 +535,7 @@ function Possible({ pv }: { pv: any }) {
     <section className="section">
       <div className="section-head"><h2 className="title">Roles that might be in play</h2><span className="small muted">{pv.possible.length}</span></div>
       <p className="small muted" style={{ marginBottom: 10 }}>Not all of them have to be — the Game Master may have added a few that aren’t.</p>
+      {pv.possibleLink && <a className="btn sm" href={pv.possibleLink} target="_blank" rel="noopener" style={{ marginBottom: 12 }}><Icon name="book" size="sm" />Learn them: open the role cards</a>}
       <div className="stack" style={{ gap: 10 }}>
         {groups.map(([label, cls, f]) => { const rs = pv.possible.filter((r: any) => f(r.team)); return rs.length ? (
           <div key={label}><span className={`team ${cls}`} style={{ marginBottom: 6, display: "inline-flex" }}>{label}</span>

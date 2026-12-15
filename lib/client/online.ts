@@ -5,6 +5,7 @@ import E from "@/lib/engine/engine";
 import { voteMatrix } from "./matrix";
 import type { Game, Player } from "@/lib/engine/engine";
 import { A, LS, emit, save, toast } from "./store";
+import { sheetPath } from "./rolesheet";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const OKEY = "omerta.online.v1";
@@ -53,7 +54,7 @@ export function publicView(s: Game): any {
   // `left` is measured on this device at send time, so phones never compare clocks with the Game Master's
   if (s.phase === "day" && ds && ds.lastWords && !ds.done) pv.lastWords = { target: ds.lastWords.target, name: E.pname(s, ds.lastWords.target), endsAt: ds.lastWords.endsAt, total: ds.lastWords.total, left: Math.max(0, ds.lastWords.endsAt - Date.now()) };
   // the possible-roles list, when the host shares it: names and teams only — which ones are decoys never leaves the host's device
-  if (s.config.shareRoles && s.setup.dealt && s.phase !== "ended") pv.possible = E.possibleRoles(s, s.setup.decoys || 0).map(r => ({ name: r.name, team: r.team, short: r.short }));
+  if (s.config.shareRoles && s.setup.dealt && s.phase !== "ended") { pv.possible = E.possibleRoles(s, s.setup.decoys || 0).map(r => ({ name: r.name, team: r.team, short: r.short })); pv.possibleLink = sheetPath(s); }
   if (s.phase === "ended" && s.result) pv.result = { factionName: s.result.factionName, faction: s.result.faction, reason: s.result.reason,
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
     roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk })), story: E.story(s), matrix: voteMatrix(s, true) };
