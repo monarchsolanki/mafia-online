@@ -168,7 +168,7 @@ async function sendChat(body: string): Promise<boolean> {
 function reveal(which: "card" | "results" | "change") {
   S.reveal = which; haptic(which === "results" ? 30 : [40, 30, 40]); emit();
   if (which === "card") load(true).then(() => ping("player"));
-  if (which === "change" && S.data) { const keys = freshRoles(S.data.view).map((r: any) => `${S.me!.code}:${r.key}`); S.changed = (S.data.view.roleNews || []).slice(-1)[0] || null; LS.set(ROLESEEN, LS.get<string[]>(ROLESEEN, []).concat(keys).slice(-40)); }
+  if (which === "change" && S.data) { const keys = freshRoles(S.data.view).map((r: any) => `${S.me!.code}:${r.key}`); const fresh = freshRoles(S.data.view); const all = S.data.view.roleNews || []; S.changed = fresh.length ? fresh : all.slice(-1); LS.set(ROLESEEN, LS.get<string[]>(ROLESEEN, []).concat(keys).slice(-40)); }
   if (which === "results" && S.data) { const r = S.data.view.results || []; if (r[0]) LS.set(SEENKEY, { code: S.me!.code, night: r[0].night }); }
 }
 
@@ -422,9 +422,9 @@ function RevealStage() {
   if (S.reveal === "change" && me.card) { const c = S.changed; return (
     <div className="stage" role="dialog" aria-modal="true" aria-label="Your new role">
       <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: "4vh" }}>
-        {c && <p className="kick">{c.from} → {c.to}</p>}
+        {c && c.length > 0 && <p className="kick">{[c[0].from, ...c.map((x: any) => x.to)].join(" → ")}</p>}
         <h2 className="display develop">Your role has changed.</h2>
-        {c && <p className="title" style={{ fontWeight: 560 }}>{c.text}</p>}
+        {c && c.map((x: any) => <p key={x.key} className="title" style={{ fontWeight: 560 }}>{x.text}</p>)}
         <div className="newrole"><p className="label">Your new role</p><RoleCard c={me.card} /></div>
         <AutoHide ms={60000} />
       </div>

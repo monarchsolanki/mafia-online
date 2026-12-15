@@ -118,17 +118,20 @@ export function playerView(s: Game, p: Player): any {
   const v: any = { id: p.id, name: p.name, alive: s.phase === "setup" || p.alive || hide.has(p.id) };
   // a night's private results reach the phone once the Game Master starts the following day
   const upTo = s.phase === "day" || s.phase === "ended" ? s.day : Math.max(0, s.night - 1);
-  if (p.roleId && (s.setup.dealt || s.phase !== "setup")) v.card = E.playerCard(s, p.id);
-  // a role change from a night arrives with that night's results; until then the phone keeps the old card, so it
-  // neither tells early nor shows a role the Game Master might still undo
-  const mine = (s.roleNews || []).filter(r => r.pid === p.id);
-  const held = mine.find(r => r.night != null && r.night > upTo);
-  if (held && v.card) {
-    const was = Object.assign({}, p, { roleId: held.from, team: held.fromTeam, uses: held.fromUses, meta: held.fromFake ? Object.assign({}, p.meta, { fake: held.fromFake }) : p.meta });
-    v.card = E.playerCard(Object.assign({}, s, { players: s.players.map(q => (q.id === p.id ? was : q)) }), p.id);
-  }
+  // A role change from a night arrives with that night's results. Until then every phone sees the table as it was before that
+  // night — the player's own card, and teammates on everyone else's (a new recruit doesn't show up on the Cult's cards early) —
+  // and anything that happened to that player after it waits too, so nothing tells early or shows a change the Game Master might undo.
+  const heldOf = (pid: string) => { const list = (s.roleNews || []).filter(r => r.pid === pid); const i = list.findIndex(r => r.night != null && r.night > upTo); return i < 0 ? null : { first: list[i], at: i, list }; };
+  const before = (q: Player): Player => {
+    const h = heldOf(q.id); if (!h) return q; const r = h.first;
+    const meta = r.fromMeta ? Object.assign({}, r.fromMeta) : r.fromFake ? Object.assign({}, q.meta, { fake: r.fromFake }) : q.meta; // older saves kept less
+    return Object.assign({}, q, { roleId: r.from, team: r.fromTeam, uses: r.fromUses, meta });
+  };
+  const anyHeld = (s.roleNews || []).some(r => r.night != null && r.night > upTo);
+  if (p.roleId && (s.setup.dealt || s.phase !== "setup")) v.card = E.playerCard(anyHeld ? Object.assign({}, s, { players: s.players.map(before) }) : s, p.id);
+  const mine = heldOf(p.id); const told = mine ? mine.list.slice(0, mine.at) : (s.roleNews || []).filter(r => r.pid === p.id);
   const shown = (id: string, fake: string | null) => E.getRole(s, id === "drunk" && fake ? fake : id).name; // a Drunk only ever sees the role they believe in
-  v.roleNews = mine.filter(r => r.night == null || r.night <= upTo).map(r => ({ key: r.key, from: shown(r.from, r.fromFake), to: shown(r.to, r.toFake), text: r.text, night: r.night }));
+  v.roleNews = told.map(r => ({ key: r.key, from: shown(r.from, r.fromFake), to: shown(r.to, r.toFake), text: r.text, night: r.night }));
   v.results = [];
   for (let n = upTo; n >= 1; n--) {
     const rep = s.reports[n]; if (!rep) continue;
