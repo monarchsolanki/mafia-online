@@ -11,6 +11,7 @@ import { BallotClock } from "@/components/fx/VoteDrama";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
+import { Picker } from "@/components/ui/Picker";
 import { PlayerTile, StatsStrip } from "./Players";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -74,18 +75,11 @@ function Prompts() {
 /* ---------- night: one step at a time, names picked from a drop-down ---------- */
 type Opt = { id: string; name: string; off?: boolean; why?: string };
 
-/** A big drop-down field. Familiar on every phone (a list on Android, a picker on iPhone); the chosen name reads large. */
+/** A name field that opens the app's own picker: a sheet on a phone, a panel under the field on a bigger screen. */
 function Pick({ label, value, options, onPick, placeholder = "Choose a player", disabled = false }: { label: string; value: string; options: Opt[]; onPick: (id: string) => void; placeholder?: string; disabled?: boolean }) {
   const opts = value && !options.some(o => o.id === value) ? [{ id: value, name: E.pname(A.s, value) }, ...options] : options;
-  return (
-    <label className="pick">
-      <span className="label">{label}</span>
-      <select value={value || ""} onChange={e => onPick(e.target.value)} disabled={disabled} className={value ? "" : "empty"}>
-        <option value="">{placeholder}</option>
-        {opts.map(o => <option key={o.id} value={o.id} disabled={!!o.off && o.id !== value}>{o.name}{o.off && o.why ? ` (${o.why.toLowerCase()})` : ""}</option>)}
-      </select>
-    </label>
-  );
+  return <Picker label={label} value={value || ""} placeholder={placeholder} disabled={disabled} clearable onPick={onPick}
+    options={opts.map(o => ({ id: o.id, name: o.name, off: !!o.off && o.id !== value, note: o.off && o.why ? o.why : undefined }))} />;
 }
 
 const HIDE_WHY = ["Dead", "Alive", "Teammate", "Cannot target self", "Cannot control self", "Already chosen"];
@@ -146,12 +140,12 @@ function StepNav({ steps, idx }: { steps: NightStep[]; idx: number }) {
     <div className="nstep">
       <div className="nstep-row">
         <button className="iconbtn" onClick={() => act.nightStep(idx - 1)} disabled={!idx} aria-label="Previous step"><Icon name="back" /></button>
-        <label className="nstep-pick"><span className="sr">Night step</span>
-          <select value={idx} onChange={e => act.nightStep(+e.target.value)}>
-            {steps.map((st, i) => { const ss = act.stepState(st); return <option key={st.key} value={i}>{i + 1} of {n} · {st.title}{ss === "done" ? " — done" : ss === "skip" ? " — no action" : ""}</option>; })}
-            <option value={n}>End of the night</option>
-          </select>
-        </label>
+        <Picker label="Night step" showLabel={false} variant="pill" layout="list" noTick value={String(idx)}
+          current={idx >= n ? "End of the night" : `${idx + 1} of ${n} · ${steps[idx].title}`}
+          onPick={v => { if (v !== "") act.nightStep(+v); }}
+          options={[...steps.map((st, i) => { const ss = act.stepState(st);
+            return { id: String(i), name: st.title, lead: i + 1, tail: ss === "done" ? <><Icon name="check" size="sm" />Done</> : ss === "skip" ? "No action" : undefined }; }),
+            { id: String(n), name: "End of the night", lead: <Icon name="moon" size="sm" /> }]} />
         <button className="iconbtn" onClick={() => act.nightStep(idx + 1)} disabled={idx >= n} aria-label="Next step"><Icon name="chev" /></button>
       </div>
       <div className="nprog" aria-hidden="true">{steps.map((st, i) => { const ss = act.stepState(st); return <span key={st.key} className={i === idx ? "now" : ss === "done" ? "done" : ss === "skip" ? "skip" : ""} />; })}</div>
@@ -253,7 +247,7 @@ function StepPanel({ st }: { st: NightStep }) {
           {body}
           {LIVE_KINDS.includes(k) && (d.targets[0] || NO_TARGET_LIVE.includes(k)) && <LiveAnswer actorId={actor.id} ab={ab} d={d} />}
           {k === "jail" && (() => { const ex = actor.uses.execute || 0; return <div className="toggle"><div className="grow"><b id="ex-l">Execute the prisoner</b><span>{ex ? ex + " left · can’t be stopped" : "None left"}</span></div><button className="switch" role="switch" disabled={!ex} aria-checked={!!d.opts.execute} aria-labelledby="ex-l" onClick={() => act.draftOpt("execute")} /></div>; })()}
-          {k === "hypnotize" && (() => { if (!d.opts.msg) d.opts.msg = E.HYPNO_MSGS[0]; return <label className="pick text"><span className="label">Message to plant</span><select value={d.opts.msg} onChange={e => act.draftMsg(e.target.value)}>{E.HYPNO_MSGS.map(m => <option key={m}>{m}</option>)}</select></label>; })()}
+          {k === "hypnotize" && (() => { if (!d.opts.msg) d.opts.msg = E.HYPNO_MSGS[0]; return <Picker label="Message to plant" variant="text" layout="list" value={d.opts.msg} onPick={v => { if (v) act.draftMsg(v); }} options={E.HYPNO_MSGS.map((m: string) => ({ id: m, name: m }))} />; })()}
           {k === "duel" && <><p className="label" style={{ marginTop: 22, marginBottom: 8 }}>Who won the rock-paper-scissors?</p><div className="seg" role="group" aria-label="Duel result"><button onClick={() => act.draftDuel(true)} aria-pressed={d.opts.won === true}>The Pirate</button><button onClick={() => act.draftDuel(false)} aria-pressed={d.opts.won === false}>The target</button></div></>}
         </>;
       })()}
