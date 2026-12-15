@@ -436,3 +436,72 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .tv-panel { background: color-mix(in oklab, var(--ink) 7%, transparent); border-radius: 22px; padding: 18px 20px; }
 .tv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tv-chips .chip { font-size: clamp(0.85rem, 1.1vw, 1.05rem); height: auto; min-height: 30px; padding: 4px 12px; }
+
+/* ---------- the role cards page: every possible role as a card that turns over ---------- */
+html.rs-locked, html.rs-locked body { overflow: hidden; }
+.rs-hero { margin-top: 4px; }
+.rs-hero .lead { margin-top: 8px; }
+.rs-count { margin-top: 10px; color: var(--ink-2); }
+.rs-rules { margin-top: 18px; padding: 0 16px; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--ink) 6.5%, transparent); }
+.rs-rules summary { display: flex; align-items: center; gap: 10px; min-height: 52px; cursor: pointer; list-style: none; }
+.rs-rules summary::-webkit-details-marker { display: none; }
+.rs-rules summary .small { margin-left: auto; color: var(--ink-2); }
+.rs-rules ul { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.45; }
+.rs-group { margin-top: 30px; }
+.rs-ghead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.rs-ghead h2 { font-size: 1.05rem; color: var(--ink); }
+.rs-ghead .small { color: var(--ink-2); }
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; }
+.t-town { --tc: var(--team-town); } .t-mafia { --tc: var(--team-mafia); } .t-cult, .t-vampire { --tc: var(--team-cult); } .t-solo, .t-neutral { --tc: var(--team-neutral); }
+.rs-card, .rs-face {
+  color: var(--ink); border-radius: var(--radius);
+  background: linear-gradient(165deg, color-mix(in oklab, var(--ink) 13%, var(--ground)), color-mix(in oklab, var(--ink) 5%, var(--ground)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent), inset 0 4px 0 0 var(--tc, var(--accent)), 0 14px 30px -18px rgb(0 0 0 / 0.7);
+}
+.rs-card { aspect-ratio: 5 / 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px 14px; border: 0; text-align: center; font: inherit; cursor: pointer; transition: transform 0.25s var(--ease); -webkit-tap-highlight-color: transparent; }
+.rs-card:hover { transform: translateY(-3px); }
+.rs-card:active { transform: scale(0.97); }
+.rs-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.rs-card.lifted { visibility: hidden; }
+.rs-icon { width: 60px; height: 60px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--tc, var(--accent)); background: color-mix(in oklab, var(--tc, var(--accent)) 16%, transparent); }
+.rs-icon.sm { width: 42px; height: 42px; }
+.rs-name { font-weight: 720; font-size: 1.15rem; line-height: 1.1; letter-spacing: -0.01em; }
+.rs-short { font-size: 0.84rem; line-height: 1.35; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-card .team, .rs-front .team { margin-top: auto; }
+/* the turn: the card lifts out of the grid, turns over and grows; then it lies flat so the back scrolls like any page */
+.rs-zoom { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0); transition: background 0.5s var(--ease); }
+.rs-zoom.on { background: rgb(0 0 0 / 0.6); }
+.rs-big { width: min(100%, 440px); height: min(calc(100dvh - 32px), 700px); perspective: 1600px; transition: transform 0.62s var(--ease); will-change: transform; }
+.rs-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.62s var(--ease); }
+.rs-inner.turned { transform: rotateY(180deg); }
+.rs-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background-color: var(--ground); }
+.rs-front { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 48px 28px 36px; text-align: center; }
+.rs-front .rs-icon { width: 156px; height: 156px; }
+.rs-front .rs-icon svg { width: 64px; height: 64px; }
+.rs-front .rs-name { font-size: 3rem; }
+.rs-front .rs-short { font-size: 2.1rem; }
+.rs-front .team { font-size: 2rem; }
+.rs-back { transform: rotateY(180deg); overflow-y: auto; overscroll-behavior: contain; padding: 22px 22px 18px; line-height: 1.5; }
+.rs-inner.flat { transform: none; transition: none; }
+.rs-inner.flat .rs-front { display: none; }
+.rs-inner.flat .rs-back { transform: none; }
+.rs-backhead { display: flex; align-items: center; gap: 12px; }
+.rs-title { font-size: 2rem; font-weight: 760; letter-spacing: -0.02em; line-height: 1.05; margin: 2px 0 0; }
+.rs-lead { margin-top: 16px; font-size: 1.1rem; font-weight: 620; line-height: 1.35; }
+.rs-desc { margin-top: 10px; }
+.rs-back section, .rs-rowbody section { margin-top: 18px; }
+.rs-back h3, .rs-rowbody h3 { margin: 0 0 6px; }
+.rs-back ul, .rs-rowbody ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.rs-back p + p, .rs-rowbody p + p { margin-top: 6px; }
+.rs-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 24px; padding-top: 14px; border-top: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); }
+.rs-nav .btn { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-row summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 0; cursor: pointer; list-style: none; }
+.rs-row summary::-webkit-details-marker { display: none; }
+.rs-row summary .grow b { display: block; font-weight: 660; }
+.rs-row summary .grow span { display: block; font-size: 0.875rem; color: var(--ink-2); }
+.rs-row summary > svg:last-child { transition: transform 0.2s var(--ease); flex: none; }
+.rs-row[open] summary > svg:last-child { transform: rotate(90deg); }
+.rs-rowbody { padding: 0 0 18px 54px; line-height: 1.5; }
+.rs-foot { margin: 40px 0 28px; display: grid; gap: 6px; color: var(--ink-2); }
+.rs-foot a { color: var(--accent); font-weight: 620; }
+@media (prefers-reduced-motion: reduce) { .rs-big, .rs-inner, .rs-zoom, .rs-card, .rs-row summary > svg:last-child { transition: none; } }
