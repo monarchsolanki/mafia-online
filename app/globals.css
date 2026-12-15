@@ -250,10 +250,6 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 
 /* ---------- the night console (Game Master): one step, names from a drop-down ---------- */
 .nstep-row { display: flex; align-items: center; gap: 6px; }
-.nstep-pick { flex: 1; min-width: 0; }
-.nstep-pick select { width: 100%; height: 46px; padding: 0 40px 0 18px; border: 0; border-radius: 999px; font: inherit; font-size: 0.9375rem; font-weight: 640; color: var(--ink); text-overflow: ellipsis; cursor: pointer;
-  appearance: none; -webkit-appearance: none; background-color: color-mix(in oklab, var(--ink) 9%, transparent); background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; }
-.nstep-pick select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .nprog { display: flex; gap: 4px; margin: 12px 4px 0; }
 .nprog span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--ink) 16%, transparent); transition: background-color 0.3s var(--ease); }
 .nprog .skip { background: color-mix(in oklab, var(--ink) 48%, transparent); }
@@ -263,15 +259,6 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .nwake h2 { display: inline; }
 .nwake .iconbtn { vertical-align: 0.1em; margin-left: 4px; }
 .nline { margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pick { display: grid; gap: 8px; margin-top: 22px; }
-.pick select { width: 100%; min-height: 60px; padding: 0 52px 0 18px; border-radius: var(--radius-sm); font: inherit; font-size: 1.25rem; font-weight: 680; letter-spacing: -0.01em; color: var(--ink); text-overflow: ellipsis; cursor: pointer;
-  border: 1.5px solid color-mix(in oklab, var(--ink) 24%, transparent); appearance: none; -webkit-appearance: none; background-color: color-mix(in oklab, var(--ink) 9%, transparent);
-  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 27px) 50%, calc(100% - 20px) 50%; background-size: 7px 7px; transition: border-color 0.18s, background-color 0.18s; }
-.pick.text select { font-size: 1rem; font-weight: 600; }
-.pick select.empty { color: var(--ink-2); font-size: 1.0625rem; font-weight: 560; border-style: dashed; border-color: color-mix(in oklab, var(--ink-2) 60%, transparent); background-color: transparent; }
-.pick select:disabled { cursor: not-allowed; }
-.pick select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) { .pick select:not(:disabled):hover, .nstep-pick select:hover { background-color: color-mix(in oklab, var(--ink) 14%, transparent); } }
 .signal { margin-top: 18px; padding: 14px 16px 16px; text-align: center; }
 .signal .display { font-size: 2.2rem; margin-top: 2px; }
 .ntools { margin-top: 30px; gap: 6px; }
@@ -284,6 +271,58 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .nroles summary .ic { color: var(--ink-2); transition: transform 0.2s var(--ease); }
 .nroles[open] summary .ic { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .nprog span, .nroles summary .ic { transition: none; } }
+
+/* ---------- the picker: the app's own drop-down (components/ui/Picker.tsx) ---------- */
+html.pk-lock, html.pk-lock body { overflow: hidden; }
+.pk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 22px; min-width: 0; }
+.pk.pill { margin-top: 0; flex: 1; }
+.pk-trigger { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 18px; border-radius: var(--radius-sm);
+  border: 1.5px solid color-mix(in oklab, var(--ink) 24%, transparent); background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink);
+  font: inherit; font-size: 1.25rem; font-weight: 680; letter-spacing: -0.01em; text-align: left; cursor: pointer;
+  transition: background-color 0.18s, border-color 0.18s, transform 0.14s var(--ease); }
+.pk-trigger .pk-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-trigger .pk-chev { flex: none; color: var(--ink-2); transition: transform 0.22s var(--ease); }
+.pk-trigger.open { border-color: var(--accent); }
+.pk-trigger.open .pk-chev { transform: rotate(180deg); }
+.pk-trigger.empty { color: var(--ink-2); font-size: 1.0625rem; font-weight: 560; border-style: dashed; border-color: color-mix(in oklab, var(--ink-2) 60%, transparent); background: transparent; }
+.pk-trigger.empty.open { border-color: var(--accent); }
+.pk-trigger:active:not(:disabled) { transform: scale(0.99); }
+.pk-trigger:disabled { cursor: not-allowed; }
+.pk-trigger:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pk.pill .pk-trigger { min-height: 46px; border: 0; border-radius: 999px; padding: 0 16px 0 18px; font-size: 0.9375rem; font-weight: 640; }
+.pk.text .pk-trigger { font-size: 1rem; font-weight: 600; padding-top: 12px; padding-bottom: 12px; }
+.pk.text .pk-val { white-space: normal; line-height: 1.35; }
+@media (hover: hover) { .pk-trigger:not(:disabled):not(.empty):hover, .pk-trigger.empty:not(:disabled):hover { background-color: color-mix(in oklab, var(--ink) 14%, transparent); } }
+.pk-veil { position: fixed; inset: 0; z-index: 64; }
+.pk-pop { position: fixed; z-index: 65; overflow: auto; overscroll-behavior: contain; padding: 8px; border-radius: 20px; color: var(--ink);
+  background: color-mix(in oklab, var(--ground) 90%, var(--ink)); border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+  box-shadow: 0 28px 64px -16px rgb(0 0 0 / 0.6), 0 4px 14px rgb(0 0 0 / 0.25); transform-origin: top; animation: pk-in 0.2s var(--ease); }
+.pk-pop.up { animation-name: pk-in-up; }
+@keyframes pk-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pk-in-up { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.pk-popfoot { display: flex; justify-content: flex-end; padding: 8px 0 0; }
+.pk-sheet header .btn { flex: none; }
+.pk-opts.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); gap: 6px; }
+.pk-opts.list { display: grid; gap: 2px; }
+.pk-opt { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 14px; border: 1.5px solid transparent; border-radius: 14px; text-align: left;
+  font: inherit; font-size: 1.0625rem; font-weight: 620; letter-spacing: -0.01em; color: var(--ink); background: color-mix(in oklab, var(--ink) 8%, transparent); cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, transform 0.12s var(--ease); }
+.pk-opts.list .pk-opt { background: transparent; min-height: 52px; }
+.pk-opt .pk-nm { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.pk-opt .pk-note { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 520; color: var(--ink-2); }
+.pk-opt .pk-tick { flex: none; }
+.pk-opt .pk-lead { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; background: color-mix(in oklab, var(--ink) 12%, transparent); }
+.pk-opt .pk-tail { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); }
+.pk-opt:active:not(.off) { transform: scale(0.98); }
+.pk-opt.sel, .pk-opts.list .pk-opt.sel { background: var(--ink); color: var(--ground); }
+.pk-opt.sel .pk-note, .pk-opt.sel .pk-tail { color: color-mix(in oklab, var(--ground) 72%, var(--ink)); }
+.pk-opt.sel .pk-lead { background: color-mix(in oklab, var(--ground) 22%, transparent); }
+.pk-opt.off { background: transparent; color: var(--ink-2); cursor: not-allowed; border-style: dashed; border-color: color-mix(in oklab, var(--ink-2) 50%, transparent); }
+.pk-opt:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+@media (hover: hover) { .pk-opt:not(.sel):not(.off):hover { background: color-mix(in oklab, var(--ink) 15%, transparent); } }
+.pk-sheet .pk-opts.grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+.pk-sheet .pk-opt { min-height: 58px; }
+@media (prefers-reduced-motion: reduce) { .pk-pop { animation: none; } .pk-trigger, .pk-trigger .pk-chev, .pk-opt { transition: none; } }
 
 /* ---------- player tiles (Game Master view) ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr)); gap: 8px; }
