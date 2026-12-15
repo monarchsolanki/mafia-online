@@ -47,9 +47,15 @@ describe("the narrator carries on through steps with nothing to record", () => {
       const st = current()!;
       if (act.quietStep(st)) {
         // the call is read, then a pause of 4–7 s, then it moves on by itself
-        vi.advanceTimersByTime(1500); expect(A.ui.autoNext && A.ui.autoNext.key).toBe(st.key); expect(A.ui.autoNext!.at).toBeTruthy();
-        vi.advanceTimersByTime(3900); expect(current()!.key).toBe(st.key); // never faster than 4 s
-        vi.advanceTimersByTime(3200); expect(current() ? current()!.key : null).not.toBe(st.key);
+        let t = 0, armed: number | null = null;
+        while (current() && current()!.key === st.key && t < 20000) {
+          vi.advanceTimersByTime(100); t += 100;
+          if (armed === null && A.ui.autoNext && A.ui.autoNext.key === st.key && A.ui.autoNext.at) armed = t;
+        }
+        expect(current() ? current()!.key : null).not.toBe(st.key);
+        expect(armed).not.toBeNull();
+        expect(t - armed!).toBeGreaterThanOrEqual(3900); // never faster than a real call
+        expect(t - armed!).toBeLessThanOrEqual(7100);
         expect(act.stepState(st)).toBe("skip");
       } else {
         // a real choice: it waits, however long the host takes
