@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, test, expect } from "vitest";
 import Engine from "@/lib/engine/engine";
+import { publicView } from "@/lib/client/online";
 
 const E: any = Engine;
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Arjun"];
@@ -109,6 +110,39 @@ describe("ghost votes", () => {
     E.manualKill(s, P(s, "Isha").id, "killed"); E.manualKill(s, P(s, "Neha").id, "killed");
     E.openVote(s, s.players.filter((p: any) => p.alive).map((p: any) => p.id));
     expect(E.tally(s).totalW).toBe(5); // the five living, not the two silent ghosts
+  });
+  test("a ghost who sits a vote out keeps it for a later day", () => {
+    let s = dayOne(ROLES, { ghostVotes: true }); const id = P(s, "Isha").id;
+    E.manualKill(s, id, "killed");
+    E.openVote(s, s.players.filter((p: any) => p.alive).map((p: any) => p.id));
+    for (const n of ["Kabir", "Dev", "Neha", "Arjun"]) E.castVote(s, P(s, n).id, P(s, "Aman").id);
+    E.confirmVote(s);
+    expect(P(s, "Isha").meta.ghostUsed).toBeFalsy();
+    expect(E.ghostsLeft(s).map((p: any) => p.name)).toEqual(["Aman", "Isha"]); // Aman was just executed: a fresh ghost
+    E.startNight(s); s = E.resolveNight(s); E.startDay(s);
+    E.openVote(s, s.players.filter((p: any) => p.alive).map((p: any) => p.id));
+    expect(E.canVote(s, P(s, "Isha"))).toBe(true);
+    E.castVote(s, id, "skip"); E.confirmVote(s); // her vote alone: no execution
+    expect(P(s, "Isha").meta.ghostUsed).toBe(true);
+    expect(E.ghostsLeft(s).map((p: any) => p.name)).toEqual(["Aman"]);
+  });
+  test("the host can switch it on mid-game: the dead get their vote from then on", () => {
+    const s = dayOne(ROLES); E.manualKill(s, P(s, "Isha").id, "killed");
+    expect(E.ghostsLeft(s)).toEqual([]); expect(E.canVote(s, P(s, "Isha"))).toBe(false);
+    s.config.ghostVotes = true;
+    expect(E.ghostsLeft(s).map((p: any) => p.name)).toEqual(["Isha"]); expect(E.canVote(s, P(s, "Isha"))).toBe(true);
+  });
+  test("phones: a ghost is on the ballot; once spent, their phone says so", () => {
+    const s = dayOne(ROLES, { ghostVotes: true }); const ghost = P(s, "Isha");
+    E.manualKill(s, ghost.id, "killed");
+    E.openVote(s, s.players.filter((p: any) => p.alive).map((p: any) => p.id));
+    let v = publicView(s).vote;
+    expect(v.ghosts).toBe(true); expect(v.eligible).toContain(ghost.id);
+    E.castVote(s, ghost.id, P(s, "Aman").id); E.confirmVote(s);
+    E.startNight(s); const t = E.resolveNight(s); E.startDay(t);
+    E.openVote(t, t.players.filter((p: any) => p.alive).map((p: any) => p.id));
+    v = publicView(t).vote;
+    expect(v.ghosts).toBe(true); expect(v.eligible).not.toContain(ghost.id);
   });
 });
 

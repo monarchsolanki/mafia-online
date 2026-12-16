@@ -351,6 +351,19 @@ function Timer() {
   );
 }
 
+/** The dead's one ghost vote: switch it on or off right here, mid-game, and see who still holds one. */
+function GhostNote() {
+  const s = A.s; if (!s.players.some(p => !p.alive)) return null;
+  const on = !!s.config.ghostVotes; const left = E.ghostsLeft(s).map(p => p.name);
+  const who = left.length > 2 ? left.slice(0, -1).join(", ") + " and " + left[left.length - 1] : left.join(" and ");
+  return (
+    <div className="toggle ghostvote">
+      <Icon name="star" />
+      <div className="grow"><b id="gv-l">Ghost vote</b><span>{!on ? "Off. Turn on to give each dead player one more vote, once." : left.length ? `${who} can still vote once.` : "Every ghost has used their vote."}</span></div>
+      <button className="switch" role="switch" aria-checked={on} aria-labelledby="gv-l" onClick={() => act.cfgToggle("ghostVotes")} />
+    </div>
+  );
+}
 function MayorNote() {
   const s = A.s; const w = E.mayorMultiplier(s);
   return <>{s.players.filter(p => p.alive && p.roleId === "mayor" && p.fx.revealed).map(m => {
@@ -372,7 +385,7 @@ function Execution() {
     if (trialMode) return (
       <section>
         <h2 className="title">Who goes on trial?</h2>
-        <MayorNote />{verdict}
+        <MayorNote /><GhostNote />{verdict}
         <p className="small muted" style={{ marginTop: 8 }}>Tap the accused. {phones ? "Everyone else votes guilty or innocent on their phone." : "Then the table votes guilty or innocent."}</p>
         <div className="targets" style={{ marginTop: 12 }}>{alive.map(p => <button key={p.id} className="tgt" onClick={() => act.trialOpen(p.id)}><span className="nm">{p.name}</span></button>)}</div>
         <div className="row" style={{ marginTop: 14 }}><button className="btn" onClick={act.voteSkip}><Icon name="forward" size="sm" />Skip execution</button></div>
@@ -381,7 +394,7 @@ function Execution() {
     return (
       <section>
         <h2 className="title">Who does the town execute?</h2>
-        <MayorNote />
+        <MayorNote /><GhostNote />
         {phones ? <><p className="small muted" style={{ marginTop: 8 }}>Players have their phones. Let them vote, or just tap who the town chose.</p><button className="btn primary sm" style={{ marginTop: 12 }} onClick={act.voteOpen}><Icon name="hand" size="sm" />Let phones vote</button></>
           : <p className="small muted" style={{ marginTop: 8 }}>Tap the player the town chose, or skip.</p>}
         {pick}
@@ -402,7 +415,7 @@ function Execution() {
     <section>
       <div className="spread"><h2 className="title">{acc ? `${nm(acc)} is on trial` : "Phones are voting"}{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
       {ds.ballotEndsAt ? <BallotClock endsAt={ds.ballotEndsAt} /> : null}
-      <MayorNote />
+      <MayorNote /><GhostNote />
       <div className="stack" style={{ marginTop: 16, gap: 10 }}>
         {(shown.length ? shown : opts.slice(0, 3)).map(o => (
           <div key={o} style={{ display: "grid", gridTemplateColumns: "minmax(80px, 30%) 1fr 32px", gap: 10, alignItems: "center" }}>
@@ -414,8 +427,8 @@ function Execution() {
       <p className="subtitle" style={{ marginTop: 16 }}>{preview}</p>
       <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.voteConfirm}><Icon name="gavel" />{acc ? "Lock in the verdict" : "Lock in the result"}</button><button className="btn ghost" onClick={act.voteClose}>{acc ? "Call off the trial" : "Close voting"}</button></div>
       {acc && <div style={{ marginTop: 20 }}><h3 className="label">Or by a show of hands</h3><div className="row" style={{ marginTop: 8 }}><button className="btn sm danger" onClick={() => act.trialVerdict("guilty")}>Guilty</button><button className="btn sm" onClick={() => act.trialVerdict("innocent")}>Innocent</button></div></div>}
-      {noPhone.length > 0 && <div style={{ marginTop: 20 }}><h3 className="label">{phones ? "Players without a phone: enter their vote" : "Enter each vote"}</h3>
-        {noPhone.map(p => <label key={p.id} className="field" style={{ marginTop: 10 }}><span>{p.name}{p.alive ? "" : " · ghost vote"}{E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}</span><select data-pid={p.id} value={ds.votes[p.id] || ""} onChange={e => act.voteManual(p.id, e.target.value)}><option value="">No vote yet</option>{opts.map(o => <option key={o} value={o}>{nm(o)}</option>)}</select></label>)}
+      {noPhone.length > 0 && <div className="pk-rows" style={{ marginTop: 20 }}><h3 className="label">{phones ? "Players without a phone: enter their vote" : "Enter each vote"}</h3>
+        {noPhone.map(p => <Picker key={p.id} label={`${p.name}${p.alive ? "" : " · ghost vote"}${E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}`} value={ds.votes[p.id] || ""} placeholder="No vote yet" clearable layout={acc ? "list" : "grid"} options={opts.map(o => ({ id: o, name: nm(o) }))} onPick={v => act.voteManual(p.id, v)} />)}
       </div>}
       {!acc && <><p className="small muted" style={{ marginTop: 20 }}>Or tap a player to execute them now:</p>{pick}</>}
     </section>

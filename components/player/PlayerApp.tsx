@@ -398,13 +398,13 @@ function Vote({ pv }: { pv: any }) {
   if (!v) return pv.verdict ? <section className="section"><h2 className="title">The verdict</h2><p className="lead" style={{ marginTop: 6, color: "var(--ink)" }}>{pv.verdict}</p></section> : null;
   const clock = S.bt && S.bt.key === v.key ? <BallotClock endsAt={S.bt.end} onPhone /> : null;
   if (v.trial && v.trial.id === me.id) return <section className="section"><h2 className="display">You’re on trial.</h2><p className="lead" style={{ marginTop: 8 }}>Make your case. Everyone else votes guilty or innocent.</p>{clock}</section>;
-  if (!v.eligible.includes(me.id)) return <section className="section"><h2 className="title">{v.trial ? `${v.trial.name} is on trial` : "Voting is open"}</h2><p className="muted" style={{ marginTop: 6 }}>{me.alive ? "You can’t vote this round." : "You’re out, so you can’t vote."}</p></section>;
+  if (!v.eligible.includes(me.id)) return <section className="section"><h2 className="title">{v.trial ? `${v.trial.name} is on trial` : "Voting is open"}</h2><p className="muted" style={{ marginTop: 6 }}>{me.alive ? "You can’t vote this round." : v.ghosts ? "You’ve used your ghost vote." : "You’re out, so you can’t vote."}</p></section>;
   const opts = v.nominees.concat(v.allowSkip ? [{ id: "skip", name: "No execution" }] : []);
   return (
     <section className="section">
       <h2 className="display">{v.trial ? `${v.trial.name} is on trial.` : `Vote${v.round > 1 ? `, round ${v.round}` : ""}.`}</h2>
       <p className="small muted" style={{ marginTop: 8 }}>{v.trial ? "Guilty or innocent?" : "Tap who should be executed."} You can change it until the Game Master locks the vote.</p>
-      {!me.alive && <p className="note" style={{ marginTop: 10 }}><Icon name="star" size="sm" /><span>You’re out, but you have <b>one ghost vote</b> for the rest of the game.</span></p>}
+      {!me.alive && <p className="note" style={{ marginTop: 10 }}><Icon name="star" size="sm" /><span>You’re out, but you have <b>one ghost vote</b>. Use it now, or save it for a later day.</span></p>}
       {clock}
       <div className="targets" style={{ marginTop: 14 }}>{opts.map((o: any) => <button key={o.id} className="tgt" aria-pressed={S.data.myVote === o.id} onClick={() => vote(S.data.myVote === o.id ? null : o.id)}><span className="nm">{o.name}</span>{S.data.myVote === o.id && <span className="tag"><Icon name="check" size="sm" /></span>}</button>)}</div>
       {S.data.myVote && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => vote(null)}>Take my vote back</button>}

@@ -150,6 +150,7 @@ declare const Engine: {
   openTrial(s: Game, accused: string): Game;
   verdict(s: Game, v: "guilty" | "innocent"): Game;
   mayVote(s: Game, p: Player): boolean;
+  ghostsLeft(s: Game): Player[];
   isInvestigator(s: Game, p: Player): boolean;
   story(s: Game): GameStory | null;
   seatList(pool: Record<string, number>): string[];
