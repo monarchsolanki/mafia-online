@@ -387,7 +387,7 @@ export function showResult(pid: string) {
   if (!ab || (!d.targets[0] && E.KINDS[ab.kind].target !== "none")) return;
   let pv; try { pv = E.previewResult(A.s, { key: pid, actor: pid, ab: d.ab, targets: d.targets.slice(), opts: {} }); } catch { return; }
   if (!pv.messages[0]) return;
-  A.ui.overlay = { type: "result", pid, text: pv.messages[0], roles: pv.roles, subject: pv.subject }; A.ui.sheet = null; Sound.tick(); emit();
+  A.ui.overlay = { type: "result", pid, text: pv.messages[0], roles: pv.roles, subject: pv.subject, exact: pv.exact, note: pv.note }; A.ui.sheet = null; Sound.tick(); emit();
 }
 export function actionText(a: any): string {
   const s = A.s; const tn = a.targets.map((t: string) => E.pname(s, t)).join(" & ");

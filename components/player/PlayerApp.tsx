@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient, type RealtimeChannel } from "@supaba
 import { Icon } from "@/components/ui/Icon";
 import { Hold } from "@/components/ui/Hold";
 import { RoleCard } from "@/components/fx/RoleCard";
+import { RoleAnswer } from "@/components/fx/RoleAnswer";
 import { DeathScene } from "@/components/fx/DeathScene";
 import { VoteReveal, LastWords, BallotClock } from "@/components/fx/VoteDrama";
 import { StoryShare } from "@/components/fx/StoryShare";
@@ -455,9 +456,9 @@ function RevealStage() {
           <div key={x.night} style={{ marginTop: 14 }}>
             <p className="label">Night {x.night}</p>
             {x.roles && x.roles.list && x.roles.list.length ? <>
-              <p className="title" style={{ marginTop: 6 }}>{x.roles.subject || "Your target"} could be one of</p>
-              <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "8px 0 0", gap: 6 }}>{x.roles.list.map((ro: any, i: number) => <li key={i} className="lead" style={{ color: "var(--ink)" }}>{typeof ro === "string" ? ro : ro.name}</li>)}</ul>
-              {x.messages.filter((m: string) => !/could be:/.test(m)).map((m: string, i: number) => <p key={i} className="lead" style={{ color: "var(--ink)", marginTop: 6 }}>{m}</p>)}
+              {/* an answer that names a role shows that role's card */}
+              <div style={{ marginTop: 6 }}><RoleAnswer a={{ subject: x.roles.subject, roles: x.roles.list.map((ro: any) => (typeof ro === "string" ? { id: ro, name: ro } : ro)), exact: x.roles.exact, note: x.roles.note }} /></div>
+              {x.messages.filter((m: string) => m !== x.roles.text && !/could be:/.test(m)).map((m: string, i: number) => <p key={i} className="lead" style={{ color: "var(--ink)", marginTop: 6 }}>{m}</p>)}
             </> : x.messages.map((m: string, i: number) => <p key={i} className="title" style={{ marginTop: 6, fontWeight: 560 }}>{m}</p>)}
           </div>
         ))}

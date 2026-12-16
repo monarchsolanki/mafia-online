@@ -7,10 +7,18 @@ import { Sound } from "@/lib/client/sound";
 import { Icon } from "@/components/ui/Icon";
 import { Hold } from "@/components/ui/Hold";
 import { RoleCard } from "@/components/fx/RoleCard";
+import { RoleAnswer, type Answer } from "@/components/fx/RoleAnswer";
 import { DeathScene } from "@/components/fx/DeathScene";
 import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/** A private answer that names roles, ready to draw as cards. Older saves kept only each role's id and name. */
+function answerOf(m: any): Answer | null {
+  if (!m || !m.roles || !m.roles.length) return null;
+  const roles = m.roles.map((r: any) => { if (r.team && r.icon) return r; const d = role(r.id); return d ? { id: r.id, name: r.name, team: d.team, icon: d.icon } : r; });
+  return { subject: m.subject, roles, exact: m.exact || null, note: m.note || null };
+}
+
 function AutoHide({ onHide, secs = 20 }: { onHide: () => void; secs?: number }) {
   const [left, setLeft] = useState(secs);
   useEffect(() => {
@@ -65,14 +73,19 @@ function PrivateFlow({ ov }: { ov: any }) {
   if (ov.type === "private") {
     // a role change shows the whole new card, not just a sentence: the player has to know what they can do now
     const changed = ov.messages.some((m: any) => m.newRole);
+    // an answer that names a role shows that role's card; a Sleeper who just woke sees their card with the family
+    const family = !changed && ov.messages.some((m: any) => m.card === "family");
+    const cards = changed || family || ov.messages.some((m: any) => answerOf(m));
     return (
       <div className="stage" role="dialog" aria-modal="true" aria-label="Private result">
-        <div className="stage-body" style={changed ? { justifyContent: "flex-start", paddingTop: "4vh" } : undefined}>
+        <div className="stage-body" style={cards ? { justifyContent: "flex-start", paddingTop: "4vh" } : undefined}>
           <p className="kick">{p.name}{ov.title ? " · " + ov.title : ""}</p>
           <h2 className="display develop">{ov.heading || "Your night."}</h2>
-          {ov.messages.length ? <div className="stack" style={{ marginTop: 8 }}>{ov.messages.map((m: any, i: number) => <p key={i} className="title" style={{ fontWeight: 560 }}>{m.text}</p>)}</div> : <p className="lead">Nothing to report tonight.</p>}
+          {ov.messages.length ? <div className="stack" style={{ marginTop: 8 }}>{ov.messages.map((m: any, i: number) => { const a = answerOf(m);
+            return a ? <RoleAnswer key={i} a={a} /> : <p key={i} className="title" style={{ fontWeight: 560 }}>{m.text}</p>; })}</div> : <p className="lead">Nothing to report tonight.</p>}
           {changed && <div className="newrole"><p className="label">Your new role</p><RoleCard c={E.playerCard(A.s, pid)} /></div>}
-          <AutoHide onHide={act.overlayHide} secs={changed ? 60 : 20} />
+          {family && <div className="newrole"><p className="label">Your card now</p><RoleCard c={E.playerCard(A.s, pid)} compact /></div>}
+          <AutoHide onHide={act.overlayHide} secs={cards ? 60 : 20} />
         </div>
         <div className="stage-foot"><button className="btn block primary" onClick={act.overlayHide}><Icon name="eyeoff" />Hide</button></div>
       </div>
@@ -90,18 +103,12 @@ function PrivateFlow({ ov }: { ov: any }) {
 }
 
 function ResultScreen({ ov }: { ov: any }) {
-  const p = P(ov.pid);
+  const p = P(ov.pid); const a = answerOf(ov);
   return (
     <div className="stage" role="dialog" aria-modal="true" aria-label="Private result">
-      <div className="stage-body">
+      <div className="stage-body" style={a ? { justifyContent: "flex-start", paddingTop: "4vh" } : undefined}>
         <p className="kick">For {p ? p.name : "you"} only</p>
-        {ov.roles && ov.roles.length ? <>
-          <h2 className="mega develop">{ov.subject || "Your target"}</h2>
-          <p className="lead">could be one of</p>
-          <ul className="stack" style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
-            {ov.roles.map((r: any) => { const rr = role(r.id); return <li key={r.id} className="title" style={{ display: "flex", alignItems: "center", gap: 12 }}>{rr && <Icon name={rr.icon} size="lg" />}{r.name}</li>; })}
-          </ul>
-        </> : <h2 className="display develop">{ov.text}</h2>}
+        {a ? <RoleAnswer a={a} big /> : <h2 className="display develop">{ov.text}</h2>}
       </div>
       <div className="stage-foot"><button className="btn block primary" onClick={act.closeOverlay}><Icon name="eyeoff" />Done — hide this</button></div>
     </div>
