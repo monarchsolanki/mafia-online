@@ -792,3 +792,14 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 .ra-box.play .ra-photo { animation-play-state: running; }
 @keyframes ra-kb { from { transform: scale(1.02) } to { transform: scale(1.12) translate(-2%, -2%) } }
 @media (prefers-reduced-motion: reduce) { .ra *, .ra-photo { animation: none !important; } }
+
+/* ---------- the game brain: one tip at a time ---------- */
+.brain { margin-bottom: 22px; }
+.brain-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.brain-head b { font-size: 1rem; font-weight: 680; }
+.brain-head .small { color: var(--ink-2); }
+.brain-kind { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 0.8125rem; font-weight: 620; color: var(--ink-2); }
+.brain-text { margin-top: 6px; font-size: 1.0625rem; line-height: 1.45; text-wrap: pretty; }
+.brain.k-say .brain-text { font-weight: 560; }
+.brain.k-you { background: transparent; border: 1.5px dashed color-mix(in oklab, var(--ink-2) 55%, transparent); }
+.brain-acts { margin-top: 14px; }

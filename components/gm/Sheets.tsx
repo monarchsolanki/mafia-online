@@ -12,6 +12,7 @@ import { setupLink, type SharedSetup } from "@/lib/client/share";
 import { groupStats } from "@/lib/client/stats";
 import { playedHistory } from "@/lib/client/history";
 import { fxChips } from "./Players";
+import { BrainSheet } from "./Brain";
 import { Voice } from "@/lib/client/voice";
 import { wakeLine, sleepLine, openLine, CLOSE_LINE } from "@/lib/client/script";
 import { effN, taste, roleCount } from "@/lib/client/store";
@@ -538,6 +539,7 @@ export function SheetHost() {
       case "share-setup": return <ShareSetup i={sh.i} />;
       case "tiebreak": return <TieBreak />;
       case "script": return <ScriptSheet />;
+      case "brain": return <BrainSheet head={<Head title="Game brain" icon="sparkle" />} />;
       case "possible": return <PossibleSheet />;
       case "swap": return <SwapSheet id={sh.id} src={sh.src} />;
       case "stage": return <StageSheet />;

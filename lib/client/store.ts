@@ -26,6 +26,7 @@ export interface Ui {
   annFormat: string | null; annCustom: string; twistIdx: number; showAssign: boolean; peek: Record<string, boolean>; delivered: Record<string, boolean>; autoNext: { key: string; at: number | null } | null;
   timer: { running: boolean; left: number; endAt: number; total: number } | null; pin: string; bulk: boolean; promptSel: Record<string, string>;
   debug: boolean; toast: string | null; quickN: number;
+  brain?: { key: string; idx: number }; // which tip the game brain is showing, for this day or night
 }
 
 export const A = {
@@ -68,6 +69,7 @@ export function migrate(s: Game) {
   for (const r of A.customLib) if (!s.customRoles[r.id]) s.customRoles[r.id] = r;
   if (s.dayState && s.dayState.lastWords) delete s.dayState.lastWords; // a countdown left behind by a reload: its screen is gone, so release the phones
   s.setup.disabled = A.prefs.disabled.slice();
+  if (s.config.brain === undefined) s.config.brain = true; // games saved before the game brain get it on
   if ((s.config.cfgv || 1) < 2) { s.config.godfatherInnocent = false; s.config.nkSuspicious = false; s.config.cfgv = 2; } // Police: thumbs up only for Mafia
   if ((s.config.cfgv || 1) < 3) { s.config.mayorWeight = "auto"; s.config.mayorOnce = false; s.config.cfgv = 3; } // Mayor: 3 votes above 7 alive, then 2
   if ((s.config.cfgv || 1) < 4) { s.config.jesterEnds = true; s.config.cfgv = 4; } // an executed Jester wins and the game ends

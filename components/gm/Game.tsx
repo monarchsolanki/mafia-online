@@ -11,6 +11,7 @@ import { BallotClock } from "@/components/fx/VoteDrama";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
+import { BrainCard } from "./Brain";
 import { Picker } from "@/components/ui/Picker";
 import { PlayerTile, StatsStrip } from "./Players";
 
@@ -163,6 +164,7 @@ function NightConsole() {
       <div key={idx} className="settle nstep-body">{idx >= steps.length ? <NightSummary steps={steps} /> : <StepPanel st={steps[idx]} />}</div>
       <div className="row ntools">
         <button className="btn sm ghost" onClick={() => act.openSheet("script")}><Icon name="scroll" size="sm" />Script</button>
+        {A.s.config.brain !== false && <button className="btn sm ghost" onClick={() => act.openSheet("brain")}><Icon name="sparkle" size="sm" />Tips</button>}
         {Voice.supported && <button className="btn sm ghost" onClick={act.voiceToggle} aria-pressed={!!A.prefs.voice} title="Reads each line aloud as you move through the night"><Icon name={A.prefs.voice ? "volume" : "mute"} size="sm" />Narrator {A.prefs.voice ? "on" : "off"}</button>}
       </div>
     </>
@@ -333,6 +335,7 @@ function Dawn() {
       <div className="targets compact" role="group" aria-label="Announcement format" style={{ marginTop: 12 }}>{[["name", "Names only"], ["role", "Names and roles"], ["cause", "Names and causes"], ["full", "Roles and causes"], ["custom", "Write my own"]].map(([k, l]) => <button key={k} className="tgt" onClick={() => { A.ui.annFormat = k; emit(); }} aria-pressed={fmt === k}><span className="nm">{l}</span></button>)}</div>
       {fmt === "custom" && <label className="field" style={{ marginTop: 12 }}><span>Your announcement</span><textarea value={A.ui.annCustom} onChange={e => { A.ui.annCustom = e.target.value; emit(); }} placeholder="The town wakes to find…" /></label>}
     </section>
+    <BrainCard />
     <Dock><button className="btn block primary" onClick={act.startDay} disabled={!!s.pending.length}><Icon name="sun" />Announce and start Day {N}</button>{s.pending.length > 0 && <p className="tiny muted" style={{ textAlign: "center", marginTop: 6 }}>Resolve the prompt above first.</p>}</Dock>
   </>);
 }
@@ -461,6 +464,7 @@ function Day() {
           {notes.map((n, i) => <p key={i} className="note"><Icon name="info" size="sm" /><span>{n.text}</span></p>)}
         </div>
       </section>) : null}
+    <BrainCard />
     <Timer />
     <Execution />
     <DayAbilities />
