@@ -60,6 +60,14 @@ const ACTIVITIES = [
   "Lightning round: 15 seconds each, no interruptions, going round the circle.",
 ];
 
+const TRUST = 1; // the round of who-you-trust: Day 1's own tip is this activity
+/** Which activity a day gets. Day 1 is the trust round; every later day picks one that differs from the day before. */
+export function activityFor(seed: string, day: number): number {
+  let prev = TRUST;
+  for (let d = 2; d <= day; d++) { let i = hash(`${seed}:act${d}`) % ACTIVITIES.length; if (i === prev) i = (i + 1) % ACTIVITIES.length; prev = i; }
+  return prev;
+}
+
 /* ---------- what to say: public facts only ---------- */
 function sayTips(p: Pub): Tip[] {
   const out: Tip[] = []; const k = `${p.seed}:D${p.day}`;
@@ -131,8 +139,7 @@ function doTips(p: Pub): Tip[] {
   const out: Tip[] = [];
   if (p.phase === "day") {
     if (p.day === 1) out.push({ id: "day1", kind: "do", score: 64, text: "Day 1 has little to go on. Go round the circle: everyone names one person they trust and one they don’t." });
-    else { const prev = hash(`${p.seed}:act${p.day - 1}`) % ACTIVITIES.length; let i = hash(`${p.seed}:act${p.day}`) % ACTIVITIES.length; if (i === prev) i = (i + 1) % ACTIVITIES.length;
-      out.push({ id: "activity", kind: "do", score: 48, text: ACTIVITIES[i] }); }
+    else out.push({ id: "activity", kind: "do", score: 48, text: ACTIVITIES[activityFor(p.seed, p.day)] });
     const dead = p.dead.length;
     if (!p.rules.ghostVotes && dead >= 2 && p.alive.length >= 4) out.push({ id: "ghost-on", kind: "do", score: 57, text: `${count(dead)} players are out already. Turn on the ghost vote: each of them gets one more vote, so they stay in the game.`, action: { label: "Turn on ghost vote", key: "ghostVotes", value: true } });
     if (!p.rules.dayTimer && p.day >= 2) out.push({ id: "timer", kind: "do", score: 36, text: "Set a discussion timer. A clock keeps the day moving and makes the vote feel urgent.", action: { label: "5-minute timer", key: "dayTimer", value: 5 } });
