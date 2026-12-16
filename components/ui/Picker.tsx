@@ -46,11 +46,15 @@ export function Picker({ label, value, options, onPick, placeholder = "Choose", 
       el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: "nearest" });
     }, 0);
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    // a page scroll closes the panel only once the field has really moved: a scroll that ended just before the click
+    // still delivers its event a frame later, and must not shut the panel the moment it opens
+    const top0 = trig.current ? trig.current.getBoundingClientRect().top : 0;
+    const onScroll = () => { const t = trig.current; if (!t || Math.abs(t.getBoundingClientRect().top - top0) > 2) close(false); };
     const onAway = () => close(false);
     window.addEventListener("keydown", onKey, true);
-    if (!sheet) { window.addEventListener("scroll", onAway, { passive: true }); window.addEventListener("resize", onAway); }
+    if (!sheet) { window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("resize", onAway); }
     if (sheet) document.documentElement.classList.add("pk-lock");
-    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey, true); window.removeEventListener("scroll", onAway); window.removeEventListener("resize", onAway); document.documentElement.classList.remove("pk-lock"); };
+    return () => { clearTimeout(t); window.removeEventListener("keydown", onKey, true); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onAway); document.documentElement.classList.remove("pk-lock"); };
   }, [open, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onListKey = (e: React.KeyboardEvent) => {

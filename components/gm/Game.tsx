@@ -124,7 +124,7 @@ function LiveAnswer({ actorId, ab, d }: { actorId: string; ab: any; d: any }) {
 function phoneSteps(steps: NightStep[]): NightStep[] {
   const s = A.s; const mode = phoneMode(s); if (!Online.room || mode === "off") return [];
   const joined = (id: string) => Online.status.seats.some(x => x.id === id && x.claimed);
-  return steps.filter(st => (st.type === "faction" && st.actors!.some(joined)) || (mode === "all" && st.type === "player" && joined(st.actor!)));
+  return steps.filter(st => (st.type === "faction" && !st.rest && st.actors!.some(joined)) || (mode === "all" && st.type === "player" && joined(st.actor!)));
 }
 function PhoneWait({ steps }: { steps: NightStep[] }) {
   const on = phoneSteps(steps); if (!on.length) return null;
@@ -143,12 +143,12 @@ function StepNav({ steps, idx }: { steps: NightStep[]; idx: number }) {
         <Picker label="Night step" showLabel={false} variant="pill" layout="list" noTick value={String(idx)}
           current={idx >= n ? "End of the night" : `${idx + 1} of ${n} · ${steps[idx].title}`}
           onPick={v => { if (v !== "") act.nightStep(+v); }}
-          options={[...steps.map((st, i) => { const ss = act.stepState(st);
+          options={[...steps.map((st, i) => { const ss = act.stepState(st) === "skip" && st.rest ? "done" : act.stepState(st); // the Mafia only meeting is the whole job
             return { id: String(i), name: st.title, lead: i + 1, tail: ss === "done" ? <><Icon name="check" size="sm" />Done</> : ss === "skip" ? "No action" : undefined }; }),
             { id: String(n), name: "End of the night", lead: <Icon name="moon" size="sm" /> }]} />
         <button className="iconbtn" onClick={() => act.nightStep(idx + 1)} disabled={idx >= n} aria-label="Next step"><Icon name="chev" /></button>
       </div>
-      <div className="nprog" aria-hidden="true">{steps.map((st, i) => { const ss = act.stepState(st); return <span key={st.key} className={i === idx ? "now" : ss === "done" ? "done" : ss === "skip" ? "skip" : ""} />; })}</div>
+      <div className="nprog" aria-hidden="true">{steps.map((st, i) => { const ss = act.stepState(st) === "skip" && st.rest ? "done" : act.stepState(st); return <span key={st.key} className={i === idx ? "now" : ss === "done" ? "done" : ss === "skip" ? "skip" : ""} />; })}</div>
     </div>
   );
 }
@@ -213,7 +213,9 @@ function StepPanel({ st }: { st: NightStep }) {
     const carrier = d.carrier ? P(d.carrier) : null; const strongUses = carrier && carrier.roleId === "strongman" ? carrier.uses.strong || 0 : 0;
     const kill = st.faction === "mafia" ? "kill" : "bite";
     const crew = st.actors!.map(id => E.pname(s, id)); const many = crew.length > 1;
-    head = <Wake st={st} who={<p className="lead nline"><span><b className="ink">{crew.length > 2 ? crew.slice(0, -1).join(", ") + " and " + crew[crew.length - 1] : crew.join(" and ")}</b> {st.faction === "mafia" ? (many ? "choose a victim." : "chooses a victim.") : (many ? "choose who to bite." : "chooses who to bite.")}</span></p>} />;
+    const names = <b className="ink">{crew.length > 2 ? crew.slice(0, -1).join(", ") + " and " + crew[crew.length - 1] : crew.join(" and ")}</b>;
+    if (st.rest) { head = <Wake st={st} who={<p className="lead nline"><span>{names} {many ? "open their eyes and see each other." : "opens their eyes."}</span></p>} />; return calledOnly("No kill on Night 1 (house rule). Let them look around, then move on."); }
+    head = <Wake st={st} who={<p className="lead nline"><span>{names} {st.faction === "mafia" ? (many ? "choose a victim." : "chooses a victim.") : (many ? "choose who to bite." : "chooses who to bite.")}</span></p>} />;
     inner = <>
       {d.carrier && <TargetPick actorId={d.carrier} abId={st.kind!} d={d} label={st.faction === "mafia" ? "Victim" : "Bitten"} />}
       {st.actors!.length > 1 && <Pick label={st.faction === "mafia" ? "Killer" : "Biter"} value={d.carrier || ""} placeholder="Choose who does it" options={st.actors!.map(id => ({ id, name: `${E.pname(s, id)} · ${role(P(id).roleId).name}` }))} onPick={v => v && act.draftCarrier(v)} />}

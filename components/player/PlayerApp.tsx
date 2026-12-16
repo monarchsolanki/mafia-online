@@ -270,6 +270,15 @@ function stepStatus(st: any) {
   if (sent) return sent.ab === null ? "Sent: no action tonight." : "Sent. Waiting for the Game Master.";
   return "";
 }
+/** Night 1 under the no-kill house rule: the Mafia only meet. */
+function RestStep() {
+  return (
+    <section className="well night-step">
+      <h2 className="title">No kill tonight</h2>
+      <p className="small muted" style={{ marginTop: 4 }}>House rule: the Mafia don’t kill on Night 1. When the Game Master calls the Mafia, open your eyes and see who is with you.</p>
+    </section>
+  );
+}
 function FactionStep({ st }: { st: any }) {
   const cur = st.current; const sent = S.data.sent && S.data.sent[st.key];
   const [carrier, setCarrier] = useState<string>(cur ? cur.carrier : sent && sent.opts && sent.opts.carrier ? sent.opts.carrier : st.carrier);
@@ -559,9 +568,9 @@ function PlayScreen() {
       {ph === "setup" && <PinCard big />}
       {ph === "night" && <section style={{ marginTop: "4vh" }}>
         <h1 className="mega phase-title">Night {pv.night}.</h1>
-        <p className="lead" style={{ marginTop: 14 }}>{night ? "Your move. Keep the screen to yourself." : "Close your eyes and put your phone face down. The Game Master will wake you if your role acts."}</p>
+        <p className="lead" style={{ marginTop: 14 }}>{night ? (night.steps.every((st: any) => st.type === "rest") ? "No kill tonight. Keep your eyes closed until the Mafia are called." : "Your move. Keep the screen to yourself.") : "Close your eyes and put your phone face down. The Game Master will wake you if your role acts."}</p>
       </section>}
-      {ph === "night" && night && <div className="stack" style={{ marginTop: 22, gap: 14 }}>{night.steps.map((st: any) => st.type === "faction" ? <FactionStep key={night.key + st.key} st={st} /> : <PlayerStep key={night.key + st.key} st={st} />)}</div>}
+      {ph === "night" && night && <div className="stack" style={{ marginTop: 22, gap: 14 }}>{night.steps.map((st: any) => st.type === "rest" ? <RestStep key={night.key + st.key} /> : st.type === "faction" ? <FactionStep key={night.key + st.key} st={st} /> : <PlayerStep key={night.key + st.key} st={st} />)}</div>}
       {ph === "day" && <>
         <section style={{ marginTop: "4vh" }}><h1 className="mega phase-title">Day {pv.day}.</h1></section>
         {me.today && me.today.mute && <p className="note warn" style={{ marginTop: 16 }}><Icon name="mute" size="sm" /><span><b>You’ve been blackmailed.</b> You may not speak today. You may still vote.</span></p>}

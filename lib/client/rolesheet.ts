@@ -26,6 +26,7 @@ function ruleCodes(s: Game, ids: string[]): Rules {
   if (has("godfather") && c.godfatherInnocent) h.gi = "1";
   if (has("doctor") && c.healRepeat === false) h.hr = "0";
   if (has("jester") && c.jesterEnds !== false) h.je = "1";
+  if (c.noKillN1 && ids.some(id => { const r = E.getRole(s, id); return !!r && r.team === "mafia"; })) h.n1 = "0";
   return h;
 }
 /** The house rules in plain words, from the codes. Unknown codes are skipped, so an older link still reads cleanly. */
@@ -47,6 +48,7 @@ export function ruleLines(h: Rules): string[] {
   if (h.gi === "1") out.push("The Godfather looks innocent to the Police.");
   if (h.hr === "0") out.push("The Doctor can’t heal the same player two nights in a row.");
   if (h.je === "1") out.push("If the Jester is executed, the Jester wins and the game ends.");
+  if (h.n1 === "0") out.push("The Mafia don’t kill on Night 1. They only wake up and see each other.");
   return out;
 }
 

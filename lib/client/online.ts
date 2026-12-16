@@ -85,7 +85,8 @@ function phoneNight(s: Game, p: Player): any {
   const steps: any[] = [];
   for (const st of E.nightSteps(s)) {
     const ex = s.actions.find(a => a.key === st.key);
-    if (st.type === "faction" && st.actors!.includes(p.id)) {
+    if (st.type === "faction" && st.rest && st.actors!.includes(p.id)) steps.push({ key: st.key, type: "rest", title: "No kill tonight" });
+    else if (st.type === "faction" && st.actors!.includes(p.id)) {
       const carrier = ex ? ex.actor : E.defaultCarrier(s, st.faction!) || p.id; const mafia = st.faction === "mafia";
       const strong: Record<string, number> = {};
       for (const id of st.actors!) { const q = E.getP(s, id); if (q && q.roleId === "strongman" && (q.uses.strong || 0) > 0) strong[id] = q.uses.strong; }
@@ -264,6 +265,7 @@ export function applyRemoteNight(rows: any[], key: string): boolean {
     const by = E.pname(s, r.seat);
     if (r.ab === null) { E.clearAction(s, st.key); ui.visited[st.key] = "skip"; ui.phone[st.key] = { by, pass: true }; changed = true; fresh++; continue; }
     if (st.type === "faction") {
+      if (st.rest) continue; // no kill on Night 1
       const carrier = r.opts && r.opts.carrier; if (!st.actors!.includes(carrier)) continue;
       const t = (r.targets || [])[0]; if (!E.legalTargets(s, carrier, st.kind!).some(x => x.id === t && phoneOk(x))) continue;
       E.setAction(s, { key: st.key, actor: carrier, ab: st.kind!, targets: [t], opts: { strong: !!(r.opts && r.opts.strong) } });
