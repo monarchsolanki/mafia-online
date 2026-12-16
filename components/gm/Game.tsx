@@ -20,7 +20,7 @@ import { PlayerTile, StatsStrip } from "./Players";
 import { SCRIPT, SLOT_LABELS } from "@/lib/client/phrases";
 import { Voice } from "@/lib/client/voice";
 import { wakeLine } from "@/lib/client/script";
-const LIVE_KINDS = ["checkSus", "checkKiller", "seekMafia", "awaken", "clue", "checkRole", "checkAlign", "checkGun", "medium", "neighbours", "autopsy", "tip"];
+const LIVE_KINDS = ["checkSus", "checkKiller", "seekMafia", "awaken", "clue", "checkRole", "checkAlign", "checkGun", "medium", "neighbours", "autopsy", "tip", "control"];
 const NO_TARGET_LIVE = ["neighbours", "autopsy", "tip"]; // answers that need no target: shown as soon as the step opens
 
 function Hero({ big, line }: { big: string; line: string }) {

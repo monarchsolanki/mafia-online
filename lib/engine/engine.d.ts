@@ -58,7 +58,13 @@ export interface Player {
 
 export interface GameEvent { t: number; ph: string; type: string; text: string; secret?: boolean; to?: string }
 export interface Death { id: string; ph: string; cause: string; killers: string[]; role: string; team: Team; publicRole: string | null; cleaned?: boolean; triggers: string[]; execution?: boolean }
-export interface Message { to: string; text: string; tag: string; about?: string; pointed?: string; roles?: { id: string; name: string }[]; subject?: string; newRole?: string }
+/** A role named in a private answer. team and icon draw its picture (older saves may lack them). */
+export interface RoleRef { id: string; name: string; team?: string; icon?: string }
+export interface Message { to: string; text: string; tag: string; about?: string; pointed?: string; roles?: RoleRef[]; subject?: string;
+  /** the answer names one exact role: the subject "is" (checked tonight) or "was" (a body) that role */
+  exact?: "is" | "was"; note?: string; newRole?: string;
+  /** "family": a Sleeper just woke, and their card now lists the Mafia */
+  card?: "family" }
 /** A role change mid-game. `night` is set when it happened while a night resolved: the player learns it with that night's results. */
 export interface RoleNews { key: string; pid: string; from: string; fromTeam: Team; fromUses: Record<string, number>; fromMeta?: Record<string, any>; fromFake: string | null; to: string; toFake: string | null; text: string; night: number | null; ph: string; told?: boolean }
 export interface Report {
@@ -249,6 +255,6 @@ declare const Engine: {
   ackStalemate(s: Game): Game;
   restartGame(s: Game, mode: "same" | "reshuffle" | "setup"): Game;
   describeAction(s: Game, a: Action): string;
-  previewResult(s: Game, act: Action): { messages: string[]; about: string | null; pointed: string | null; roles: { id: string; name: string }[] | null; subject: string | null; blocked: string | null };
+  previewResult(s: Game, act: Action): { messages: string[]; about: string | null; pointed: string | null; roles: RoleRef[] | null; subject: string | null; exact: "is" | "was" | null; note: string | null; blocked: string | null };
 };
 export default Engine;

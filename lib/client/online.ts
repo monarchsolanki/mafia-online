@@ -145,7 +145,10 @@ export function playerView(s: Game, p: Player): any {
   for (let n = upTo; n >= 1; n--) {
     const rep = s.reports[n]; if (!rep) continue;
     const m = rep.messages.filter(x => x.to === p.id);
-    if (m.length) v.results.push({ night: n, messages: m.map(x => x.text), roles: m.find(x => x.roles) ? { subject: m.find(x => x.roles)!.subject, list: m.find(x => x.roles)!.roles } : null });
+    // an answer that names roles goes with what the phone needs to draw each role's card (older saves kept only id and name)
+    const a = m.find(x => x.roles && x.roles.length);
+    const list = a ? a.roles!.map(r => { if (r.team && r.icon) return r; const d: any = E.getRole(s, r.id); return d ? { id: r.id, name: r.name, team: d.team, icon: d.icon } : r; }) : null;
+    if (m.length) v.results.push({ night: n, messages: m.map(x => x.text), roles: a ? { subject: a.subject, list, exact: a.exact || null, note: a.note || null, text: a.text } : null });
   }
   if (s.phase === "day") v.today = { mute: p.fx.blackmailed === s.day, noVote: E.isSilenced(s, p), why: p.fx.silenced === s.day ? "silenced" : E.isSilenced(s, p) ? "accused" : "" };
   const night = phoneNight(s, p); if (night) v.night = night;
