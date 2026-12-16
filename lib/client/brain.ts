@@ -26,16 +26,25 @@ interface Pub {
 }
 function publicFacts(s: Game): Pub {
   const nm = (id: string) => E.pname(s, id);
+  // at dawn the night's deaths aren't read out yet: until the day starts, the table still counts them alive
+  const unheard = new Set(s.phase === "dawn" ? s.deaths.filter(d => d.ph === "N" + s.night || d.ph === "D" + s.night).map(d => d.id) : []);
+  // a role is public once the table has heard it: at an execution, by day, or at a dawn the Game Master read out with roles
+  const ann = s.lastAnnounce;
+  const told = (d: any): string | null => {
+    if (!d.publicRole) return null;
+    if (d.execution || !/^N\d+$/.test(d.ph)) return d.publicRole;
+    return ann && ann.n === +d.ph.slice(1) && (ann.format === "role" || ann.format === "full") ? d.publicRole : null;
+  };
   return {
     seed: String(s.id || "g"), phase: s.phase, day: s.day, night: s.night,
-    alive: s.players.filter(p => p.alive).map(p => ({ id: p.id, name: p.name })),
-    dead: s.deaths.map((d: any) => {
-      const role = d.publicRole || null; const r = role ? E.getRole(s, d.role) : null;
+    alive: s.players.filter(p => p.alive || unheard.has(p.id)).map(p => ({ id: p.id, name: p.name })),
+    dead: s.deaths.filter(d => !unheard.has(d.id)).map((d: any) => {
+      const role = told(d); const r = role ? E.getRole(s, d.role) : null;
       return { id: d.id, name: nm(d.id), role, team: r ? r.team : null, ph: d.ph, execution: !!d.execution };
     }),
     votes: (s.votes || []).map((v: any) => ({ day: v.day, round: v.round, votes: v.votes || {}, result: v.result || {}, trial: v.trial })),
     rules: { noKillN1: !!s.config.noKillN1, ghostVotes: !!s.config.ghostVotes, dayTimer: +s.config.dayTimer || 0 },
-    ghostsLeft: E.ghostsLeft(s).map(p => p.name),
+    ghostsLeft: E.ghostsLeft(s).filter(p => !unheard.has(p.id)).map(p => p.name),
   };
 }
 
@@ -46,7 +55,8 @@ function pick<T>(list: T[], key: string): T { return list[hash(key) % list.lengt
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 /** A count at the start of a sentence, in words: "Two players…". */
 function count(n: number): string { return WORDS[n] || String(n); }
-function names(list: string[]): string { return list.length > 2 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list.join(" and "); }
+/** "A", "A and B", "A, B and C". */
+export function andList(list: string[]): string { return list.length > 2 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list.join(" and "); }
 
 /* ---------- table activities: one a day, never the same two days running ---------- */
 const ACTIVITIES = [
@@ -89,48 +99,50 @@ function sayTips(p: Pub): Tip[] {
       : d.team === "mafia" ? `${d.name} was Mafia, and didn’t survive the night. Someone in this town is fighting back in the dark.`
       : `${d.name} the ${d.role} is gone. Not everyone who kills in this town works for the Mafia.` });
   } else {
-    out.push({ id: "many-deaths", kind: "say", score: 90, text: `${names(lastNight.map(d => d.name))} did not wake up. ${count(lastNight.length)} bodies in one night. One killer, or more?` });
+    out.push({ id: "many-deaths", kind: "say", score: 90, text: `${andList(lastNight.map(d => d.name))} did not wake up. ${count(lastNight.length)} bodies in one night. One killer, or more?` });
   }
-  // yesterday's vote
-  const y = p.votes.filter(v => v.day === p.day - 1); const last = y[y.length - 1];
-  if (last) {
-    const r = last.result || {};
-    if (r.type === "execute" && r.target) {
-      const d = p.dead.find(x => x.id === r.target && x.execution);
-      if (d) out.push({ id: "yesterday", kind: "say", score: 72, text:
+  // yesterday's vote: who died by it is read from the deaths, so a coin toss or the host's tie-break counts too
+  const y = p.votes.filter(v => v.day === p.day - 1);
+  const d = p.dead.find(x => x.execution && x.ph === "D" + (p.day - 1));
+  if (y.length || d) {
+    if (d) {
+      out.push({ id: "yesterday", kind: "say", score: 72, text:
         !d.role ? `Yesterday you executed ${d.name}. You’ll never know what ${d.name} was. Does anyone regret their vote?`
         : d.team === "town" ? `Yesterday you executed ${d.name}, the ${d.role}. Innocent. Everyone who voted for ${d.name}: one sentence each. Why?`
         : d.team === "mafia" ? `Yesterday’s vote caught a Mafia member: ${d.name}. Their friends heard every word you said. Who defended ${d.name} the longest?`
         : `Yesterday you executed ${d.name}, the ${d.role}. Not Mafia. The Mafia are still here.` });
-    } else out.push({ id: "yesterday", kind: "say", score: 66, text: "Yesterday nobody was executed. The Mafia slept well because of it. Can the town afford another quiet vote?" });
-    if (y.some(v => v.round > 1) || ["revote", "random", "host"].includes(r.type)) out.push({ id: "tie", kind: "say", score: 58, text: "Yesterday’s vote came down to a tie. Today: no fence-sitting." });
+    } else if (!y.some(v => v.result.type === "execute")) // (a Prince voted out but spared wasn't "nobody")
+      out.push({ id: "yesterday", kind: "say", score: 66, text: "Yesterday nobody was executed. The Mafia slept well because of it. Can the town afford another quiet vote?" });
+    if (y.some(v => v.round > 1 || v.result.type === "revote" || v.result.type === "random" || v.result.host)) out.push({ id: "tie", kind: "say", score: 58, text: "Yesterday’s vote came down to a tie. Today: no fence-sitting." });
   }
   // the end is near
   if (p.alive.length === 3) out.push({ id: "final3", kind: "say", score: 96, text: "Three players left. The next vote decides everything. Each of you gets one minute. Then we vote." });
   else if (p.alive.length === 4) out.push({ id: "final4", kind: "say", score: 86, text: "Four players left. From here, one wrong vote can end the game." });
-  // who hasn't been looked at, and who keeps drawing votes
-  if (p.votes.length && p.alive.length > 3) {
+  // who hasn't been looked at, and who keeps drawing votes. Only ballots count: a show of hands leaves no record of who
+  // voted for whom, so after one the brain makes no "nobody ever" or "every time" claims.
+  const ballots = p.votes.filter(v => Object.keys(v.votes).length); const blind = ballots.length < p.votes.length;
+  if (ballots.length && p.alive.length > 3) {
     const got: Record<string, number> = {}; for (const a of p.alive) got[a.id] = 0;
-    for (const v of p.votes) for (const t of Object.values(v.votes)) if (got[t] !== undefined) got[t]++;
-    for (const v of p.votes) if (v.trial && got[v.trial] !== undefined) got[v.trial] += 2; // being put on trial counts as attention
-    const untouched = p.alive.filter(a => got[a.id] === 0);
+    for (const v of ballots) for (const t of Object.values(v.votes)) { const who = v.trial ? (t === "guilty" ? v.trial : "") : t; if (got[who] !== undefined) got[who]++; }
+    const accused = new Set(p.votes.map(v => v.trial || ""));
+    const untouched = blind ? [] : p.alive.filter(a => got[a.id] === 0 && !accused.has(a.id));
     if (untouched.length) { const a = pick(untouched, k + "u"); out.push({ id: "quiet-player", kind: "say", score: 60, text: `Nobody has voted against ${a.name} all game. ${a.name}: who worries you most, and why?` }); }
     const hot = p.alive.slice().sort((a, b) => got[b.id] - got[a.id])[0];
     if (hot && got[hot.id] >= 3) out.push({ id: "hot-player", kind: "say", score: 54, text: `${hot.name} has drawn ${got[hot.id]} votes so far and is still standing. ${hot.name}, make your case before anyone else does.` });
   }
   // two living players who always vote together
-  if (p.votes.length >= 2) {
+  if (ballots.length >= 2 && !blind) {
     const alive = new Set(p.alive.map(a => a.id)); let best: [string, string, number] | null = null;
     const ids = p.alive.map(a => a.id);
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
       let same = 0, both = 0;
-      for (const v of p.votes) { const a = v.votes[ids[i]], b = v.votes[ids[j]]; if (a === undefined || b === undefined) continue; both++; if (a === b) same++; }
+      for (const v of ballots) { const a = v.votes[ids[i]], b = v.votes[ids[j]]; if (a === undefined || b === undefined) continue; both++; if (a === b) same++; }
       if (both >= 2 && same === both && (!best || both > best[2])) best = [ids[i], ids[j], both];
     }
     if (best && alive.has(best[0]) && alive.has(best[1])) { const a = p.alive.find(x => x.id === best![0])!.name, b = p.alive.find(x => x.id === best![1])!.name;
       out.push({ id: "pair", kind: "say", score: 52, text: `${a} and ${b} have voted the same way every time. Coincidence?` }); }
   }
-  if (p.rules.ghostVotes && p.ghostsLeft.length) out.push({ id: "ghosts", kind: "say", score: 44, text: `To the dead: ${names(p.ghostsLeft)} still ${p.ghostsLeft.length === 1 ? "holds" : "hold"} one ghost vote. Use it today, or save it.` });
+  if (p.rules.ghostVotes && p.ghostsLeft.length) out.push({ id: "ghosts", kind: "say", score: 44, text: `To the dead: ${andList(p.ghostsLeft)} still ${p.ghostsLeft.length === 1 ? "holds" : "hold"} one ghost vote. Use it today, or save it.` });
   return out;
 }
 
@@ -157,8 +169,13 @@ function doTips(p: Pub): Tip[] {
 function youTips(s: Game): Tip[] {
   const out: Tip[] = []; if (!["day", "night", "dawn"].includes(s.phase)) return out;
   const alive = s.players.filter(p => p.alive);
-  const mafia = alive.filter(p => p.team === "mafia" && !E.isHidden(s, p)); const others = alive.length - mafia.length;
-  if (mafia.length && others - mafia.length <= 1 && others > mafia.length) {
+  // counted the way the win check counts: a sleeping or silent member is Mafia while any real Mafia live
+  const real = alive.some(p => p.team === "mafia" && !E.isHidden(s, p)); const mafia = real ? alive.filter(p => p.team === "mafia") : [];
+  const others = alive.length - mafia.length;
+  const w = E.evaluateWin(s, { ignoreShowdown: true });
+  const onlyKiller = w.status === "ongoing" && (w.blockers || []).filter(k => k !== "town").join() === "mafia"; // a Serial Killer or Vampires alive block parity
+  const noKill = s.phase === "night" && s.night === 1 && !!s.config.noKillN1;
+  if (s.config.parity && onlyKiller && !noKill && others - mafia.length === 1) {
     out.push({ id: "parity", kind: "you", score: 82, text: s.phase === "night"
       ? `The Mafia win at dawn if their kill lands tonight (${mafia.length} Mafia, ${others} others).`
       : `One more innocent execution and the Mafia win (${mafia.length} Mafia, ${others} others). Give the town its full time today.` });
@@ -174,8 +191,8 @@ function youTips(s: Game): Tip[] {
       const t = E.getP(s, x.meta.target); if (t && t.alive) out.push({ id: "exe:" + x.id, kind: "you", score: 28, text: `${x.name} is the Executioner and wins if the town executes ${t.name}.` });
     }
     const rep = s.reports && s.reports[s.day];
-    const saved = rep && rep.saves ? rep.saves.map((v: any) => E.getP(s, v.target)).filter((q: any) => q && q.alive) : [];
-    if (saved.length) out.push({ id: "saved", kind: "you", score: 50, text: `${names(saved.map((q: any) => q.name))} ${saved.length === 1 ? "was" : "were"} attacked last night and survived. Telling the town “someone survived an attack” would give them hope. Your call.` });
+    const saved = rep && rep.saves ? [...new Set<string>(rep.saves.map((v: any) => v.target))].map(id => E.getP(s, id)).filter((q: any) => q && q.alive) : [];
+    if (saved.length) out.push({ id: "saved", kind: "you", score: 50, text: `${andList(saved.map((q: any) => q.name))} ${saved.length === 1 ? "was" : "were"} attacked last night and survived. Telling the town “someone survived an attack” would give them hope. Your call.` });
   }
   return out;
 }

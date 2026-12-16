@@ -5,6 +5,7 @@ import { A, confirmSheet, toast } from "@/lib/client/store";
 import { Online, phoneMode, chatMode } from "@/lib/client/online";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
+import { Picker } from "@/components/ui/Picker";
 
 export function Qr({ text }: { text: string }) {
   const [svg, setSvg] = useState("");
@@ -18,11 +19,9 @@ async function check() { Online.checking = true; act.closeSheet(); const d = awa
 function PhoneRules() {
   const s = A.s; const pm = phoneMode(s), cm = chatMode(s);
   const sel = (id: string, label: string, desc: string, value: string, opts: [string, string][], onChange: (v: string) => void) => (
-    <div className="toggle" style={{ flexWrap: "wrap" }}>
-      <div className="grow" style={{ minWidth: 180 }}><b><label htmlFor={id}>{label}</label></b><span>{desc}</span></div>
-      <select id={id} className="input" style={{ width: "auto", maxWidth: 220, minHeight: 44, fontSize: 15 }} value={value} onChange={e => onChange(e.target.value)}>
-        {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+    <div className="toggle cfg-sel">
+      <div className="grow"><b aria-hidden="true">{label}</b><span id={id}>{desc}</span></div>
+      <Picker label={label} showLabel={false} variant="pill" layout="list" describedBy={id} value={value} options={opts.map(([v, l]) => ({ id: v, name: l }))} onPick={onChange} />
     </div>
   );
   return (

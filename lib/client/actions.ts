@@ -3,7 +3,7 @@
 import E from "@/lib/engine/engine";
 import { recordPlayed, playedHistory, rateGame, recordResult } from "./history";
 import type { Game, NightStep } from "@/lib/engine/engine";
-import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, type View } from "./store";
+import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
@@ -464,6 +464,7 @@ export function timerToggle() {
 }
 export function timerReset() { A.ui.timer = null; emit(); }
 export function mayorReveal(id: string) { confirmSheet({ title: `Reveal ${E.pname(A.s, id)} as the Mayor?`, body: `Their vote will count as ${E.mayorRuleText(A.s)}, and Doctors can no longer heal them.`, ok: "Reveal the Mayor", onOk: () => cmd("Mayor revealed", s => E.mayorReveal(s, id)) }); }
+export function ghostMark(id: string) { const p = E.getP(A.s, id); if (p) cmd(`${p.name}’s ghost vote`, s => E.ghostSet(s, id, !p.meta.ghostUsed)); }
 export function mayorBonus(id: string) { cmd("Mayor vote bonus", s => E.mayorBonusSet(s, id, E.mayorBonusLeft(s, E.getP(s, id)))); }
 export function guessGo(gid: string, t: string, r: string) {
   if (!t || !r) return; let res: any = null; A.ui.sheet = null;
@@ -626,7 +627,7 @@ export function exportSave() { offerFile("omerta-save.json", JSON.stringify(A.s)
 export function importSave(text: string): boolean {
   let obj: any; try { obj = JSON.parse(text); } catch { toast("That is not valid save data."); return false; }
   if (!obj || obj.v !== 1 || !Array.isArray(obj.players) || !obj.config) { toast("That file is not an Omertà save."); return false; }
-  A.s = obj; A.hist = []; A.ui.sheet = null; A.ui.view = "command"; A.ui.setupStep = 0; save(); toast("Game imported"); emit(); return true;
+  A.s = obj; migrate(A.s); A.hist = []; A.ui.sheet = null; A.ui.view = "command"; A.ui.setupStep = 0; save(); toast("Game imported"); emit(); return true;
 }
 export function pinSet(v: string) { if (!/^\d{4}$/.test(v.trim())) { toast("The PIN must be exactly 4 digits."); return false; } A.s.config.godPin = v.trim(); save(); toast("PIN set. It is needed to leave private screens."); emit(); return true; }
 export function pinClear() { A.s.config.godPin = ""; save(); toast("PIN removed"); emit(); }

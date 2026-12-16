@@ -37,13 +37,14 @@ function TipButtons({ t, children }: { t: Tip; children?: React.ReactNode }) {
 export function BrainCard() {
   const s = A.s; if (s.config.brain === false) return null;
   const tips = brainTips(s); if (!tips.length) return null;
-  const key = brainKey(s); const at = A.ui.brain && A.ui.brain.key === key ? A.ui.brain.idx : 0;
-  const i = at % tips.length; const t = tips[i];
+  // the card holds on to its tip by id, so a vote opening or a rule changing doesn't swap the tip under the host's eyes
+  const key = brainKey(s); const held = A.ui.brain && A.ui.brain.key === key ? tips.findIndex(t => t.id === A.ui.brain!.id) : -1;
+  const i = Math.max(0, held); const t = tips[i];
   return (
-    <section className={`well brain k-${t.kind}`} aria-label="Game brain" aria-live="polite">
+    <section className={`well brain k-${t.kind}`} aria-label="Game brain">
       <div className="brain-head"><b>Game brain</b>{tips.length > 1 && <span className="small num">{i + 1} of {tips.length}</span>}</div>
       <TipBody t={t} />
-      <TipButtons t={t}>{tips.length > 1 && <button className="btn sm ghost" onClick={() => { A.ui.brain = { key, idx: i + 1 }; emit(); }}>Next tip<Icon name="chev" size="sm" /></button>}</TipButtons>
+      <TipButtons t={t}>{tips.length > 1 && <button className="btn sm ghost" onClick={() => { A.ui.brain = { key, id: tips[(i + 1) % tips.length].id }; emit(); }}>Next tip<Icon name="chev" size="sm" /></button>}</TipButtons>
     </section>
   );
 }

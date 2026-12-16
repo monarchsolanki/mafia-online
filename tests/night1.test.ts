@@ -90,6 +90,28 @@ describe("phones and the role-cards page", () => {
     expect(status).toBe(400);
   });
 
+  test("the Ambusher waits too: no ambush on Night 1, and it's back on Night 2", () => {
+    const AMB = ["godfather", "ambusher", "doctor", "police", "villager", "villager"];
+    const ambush = (s: any) => { // Riya waits at Isha's; Kabir the Doctor visits Isha to heal them
+      E.setAction(s, { key: P(s, "Riya").id, actor: P(s, "Riya").id, ab: "ambush", targets: [P(s, "Isha").id], opts: {} });
+      E.setAction(s, { key: P(s, "Kabir").id, actor: P(s, "Kabir").id, ab: "heal", targets: [P(s, "Isha").id], opts: {} });
+    };
+    // without the rule, the visitor dies on Night 1
+    let off = game({}, AMB); ambush(off); off = E.resolveNight(off);
+    expect(off.deaths.map((d: any) => d.id)).toEqual([P(off, "Kabir").id]);
+    // with it, the Ambusher's step says why, a phone can't pick it, and an ambush recorded anyway does nothing
+    let s = game({ noKillN1: true }, AMB);
+    const st = E.nightSteps(s).find((x: any) => x.key === P(s, "Riya").id);
+    expect(st.abilities[0]).toMatchObject({ kind: "ambush", ok: false, why: "No Mafia kill on Night 1" });
+    expect(act.quietStep(st)).toBe(true);
+    ambush(s); s = E.resolveNight(s);
+    expect(s.deaths).toEqual([]);
+    E.startDay(s); E.skipVote(s); E.startNight(s);
+    expect(E.nightSteps(s).find((x: any) => x.key === P(s, "Riya").id).abilities[0].ok).toBe(true);
+    ambush(s); s = E.resolveNight(s);
+    expect(s.deaths.map((d: any) => d.id)).toEqual([P(s, "Kabir").id]);
+  });
+
   test("the role-cards page lists the house rule when the game has a Mafia", () => {
     const line = "The Mafia don’t kill on Night 1. They only wake up and see each other.";
     expect(readSheet(sheetHash(game({ noKillN1: true })))!.rules).toContain(line);
