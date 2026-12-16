@@ -40,7 +40,7 @@ export function publicView(s: Game): any {
   const ds = s.dayState;
   if (s.phase === "day" && ds && ds.open) {
     const trial = ds.trial ? { id: ds.trial.accused, name: E.pname(s, ds.trial.accused) } : null;
-    pv.vote = { key: ballotKey(s), round: ds.round, allowSkip: trial ? false : !!s.config.allowSkip, trial,
+    pv.vote = { key: ballotKey(s), round: ds.round, allowSkip: trial ? false : !!s.config.allowSkip, trial, ghosts: !!s.config.ghostVotes,
       nominees: trial ? [{ id: "guilty", name: "Guilty" }, { id: "innocent", name: "Innocent" }] : ds.nominees.map(id => ({ id, name: E.pname(s, id) })),
       eligible: s.players.filter(p => E.mayVote(s, p)).map(p => p.id),
       ...(ds.ballotEndsAt ? { left: Math.max(0, ds.ballotEndsAt - Date.now()), total: ds.ballotTotal || 0 } : {}) }; // `left`: measured here, so phones never compare clocks
