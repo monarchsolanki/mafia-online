@@ -12,6 +12,7 @@ import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
 import { BrainCard } from "./Brain";
+import { andList } from "@/lib/client/brain";
 import { Picker } from "@/components/ui/Picker";
 import { PlayerTile, StatsStrip } from "./Players";
 
@@ -215,7 +216,7 @@ function StepPanel({ st }: { st: NightStep }) {
     const carrier = d.carrier ? P(d.carrier) : null; const strongUses = carrier && carrier.roleId === "strongman" ? carrier.uses.strong || 0 : 0;
     const kill = st.faction === "mafia" ? "kill" : "bite";
     const crew = st.actors!.map(id => E.pname(s, id)); const many = crew.length > 1;
-    const names = <b className="ink">{crew.length > 2 ? crew.slice(0, -1).join(", ") + " and " + crew[crew.length - 1] : crew.join(" and ")}</b>;
+    const names = <b className="ink">{andList(crew)}</b>;
     if (st.rest) { head = <Wake st={st} who={<p className="lead nline"><span>{names} {many ? "open their eyes and see each other." : "opens their eyes."}</span></p>} />; return calledOnly("No kill on Night 1 (house rule). Let them look around, then move on."); }
     head = <Wake st={st} who={<p className="lead nline"><span>{names} {st.faction === "mafia" ? (many ? "choose a victim." : "chooses a victim.") : (many ? "choose who to bite." : "chooses who to bite.")}</span></p>} />;
     inner = <>
@@ -354,18 +355,20 @@ function Timer() {
   );
 }
 
-/** The dead's one ghost vote: switch it on or off right here, mid-game, and see who still holds one. */
+/** The dead's one ghost vote: switch it on or off right here, mid-game, and see who still holds one.
+ *  A phone ballot marks a ghost's vote used by itself; for a show of hands the host taps the ghost's name. */
 function GhostNote() {
-  const s = A.s; if (!s.players.some(p => !p.alive)) return null;
+  const s = A.s; const dead = s.players.filter(p => !p.alive); if (!dead.length) return null;
   const on = !!s.config.ghostVotes; const left = E.ghostsLeft(s).map(p => p.name);
-  const who = left.length > 2 ? left.slice(0, -1).join(", ") + " and " + left[left.length - 1] : left.join(" and ");
-  return (
+  return (<>
     <div className="toggle ghostvote">
       <Icon name="star" />
-      <div className="grow"><b id="gv-l">Ghost vote</b><span>{!on ? "Off. Turn on to give each dead player one more vote, once." : left.length ? `${who} can still vote once.` : "Every ghost has used their vote."}</span></div>
+      <div className="grow"><b id="gv-l">Ghost vote</b><span>{!on ? "Off. Turn on to give each dead player one more vote, once." : left.length ? `${andList(left)} can still vote once. Tap a name once they’ve voted.` : "Every ghost has used their vote."}</span></div>
       <button className="switch" role="switch" aria-checked={on} aria-labelledby="gv-l" onClick={() => act.cfgToggle("ghostVotes")} />
     </div>
-  );
+    {on && <div className="row ghost-marks" role="group" aria-label="Ghost votes used">{dead.map(p => { const used = !!p.meta.ghostUsed;
+      return <button key={p.id} className="btn sm" aria-pressed={used} onClick={() => act.ghostMark(p.id)}>{used && <Icon name="check" size="sm" />}{p.name}{used ? " · used" : ""}</button>; })}</div>}
+  </>);
 }
 function MayorNote() {
   const s = A.s; const w = E.mayorMultiplier(s);

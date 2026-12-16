@@ -14,11 +14,13 @@ type Props = {
   label: string; value: string; options: PickerOpt[]; onPick: (id: string) => void;
   placeholder?: string; disabled?: boolean; layout?: "grid" | "list"; variant?: "field" | "pill" | "text";
   showLabel?: boolean; clearable?: boolean; current?: ReactNode; noTick?: boolean;
+  /** id of the text that explains this choice, read out with the field */
+  describedBy?: string;
 };
 
 const wantSheet = () => typeof window !== "undefined" && (window.innerWidth < 700 || window.innerHeight < 520);
 
-export function Picker({ label, value, options, onPick, placeholder = "Choose", disabled = false, layout = "grid", variant = "field", showLabel = true, clearable = false, current, noTick = false }: Props) {
+export function Picker({ label, value, options, onPick, placeholder = "Choose", disabled = false, layout = "grid", variant = "field", showLabel = true, clearable = false, current, noTick = false, describedBy }: Props) {
   const [open, setOpen] = useState(false); const [sheet, setSheet] = useState(false);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const trig = useRef<HTMLButtonElement>(null); const panel = useRef<HTMLDivElement>(null); const list = useRef<HTMLDivElement>(null);
@@ -94,7 +96,7 @@ export function Picker({ label, value, options, onPick, placeholder = "Choose", 
     <div className={`pk ${variant}`}>
       {showLabel ? <span className="label" id={labelId}>{label}</span> : <span className="sr" id={labelId}>{label}</span>}
       <button ref={trig} type="button" className={`pk-trigger${chosen || current ? "" : " empty"}${open ? " open" : ""}`} disabled={disabled}
-        aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-labelledby={`${labelId} ${labelId}-v`}
+        aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-labelledby={`${labelId} ${labelId}-v`} aria-describedby={describedBy}
         onClick={() => (open ? close() : openIt())}
         onKeyDown={e => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); openIt(); } }}>
         <span className="pk-val" id={`${labelId}-v`}>{current || (chosen ? chosen.name : placeholder)}</span>

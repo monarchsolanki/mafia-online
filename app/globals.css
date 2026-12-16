@@ -225,6 +225,9 @@ select option, select optgroup { background: #1b1b22; color: #f2f2f5; }
 .toggle.cfg-sel .grow { min-width: 180px; }
 .toggle.cfg-sel .pk.pill { flex: none; max-width: min(100%, 260px); }
 .toggle.ghostvote { margin-top: 4px; }
+/* one button per ghost: filled while the vote is still held, a dashed edge once it's spent (tap again to give it back) */
+.ghost-marks { gap: 8px; margin: 2px 0 6px; }
+.ghost-marks .btn[aria-pressed="true"] { background: transparent; color: var(--ink-2); border: 1.5px dashed color-mix(in oklab, var(--ink-2) 65%, transparent); }
 /* one picker per voter: tighter than a lone field */
 .pk-rows .pk { margin-top: 12px; gap: 6px; }
 .pk-rows .pk-trigger { min-height: 50px; font-size: 1.0625rem; }

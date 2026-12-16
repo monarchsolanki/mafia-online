@@ -83,8 +83,8 @@ export function ConfigPanel() {
               </div>
             ) : (
               <div className="toggle cfg-sel" key={k}>
-                <div className="grow"><b aria-hidden="true">{label}</b>{desc && <span>{desc}</span>}</div>
-                <Picker label={label} showLabel={false} variant="pill" layout="list" value={String(c[k])} options={opts!.map(([v, l]) => ({ id: String(v), name: l }))} onPick={v => act.cfgSet(k, v)} />
+                <div className="grow"><b aria-hidden="true">{label}</b>{desc && <span id={`cd-${k}`}>{desc}</span>}</div>
+                <Picker label={label} showLabel={false} variant="pill" layout="list" describedBy={desc ? `cd-${k}` : undefined} value={String(c[k])} options={opts!.map(([v, l]) => ({ id: String(v), name: l }))} onPick={v => act.cfgSet(k, v)} />
               </div>
             ))}
           </div>

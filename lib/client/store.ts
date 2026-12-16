@@ -26,7 +26,7 @@ export interface Ui {
   annFormat: string | null; annCustom: string; twistIdx: number; showAssign: boolean; peek: Record<string, boolean>; delivered: Record<string, boolean>; autoNext: { key: string; at: number | null } | null;
   timer: { running: boolean; left: number; endAt: number; total: number } | null; pin: string; bulk: boolean; promptSel: Record<string, string>;
   debug: boolean; toast: string | null; quickN: number;
-  brain?: { key: string; idx: number }; // which tip the game brain is showing, for this day or night
+  brain?: { key: string; id: string }; // which tip the game brain is showing, for this day or night
 }
 
 export const A = {
