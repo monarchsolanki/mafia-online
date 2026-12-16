@@ -29,7 +29,7 @@ describe("a role kept back at dawn stays off the phones and the TV", () => {
   test("names only: the dead show without a role; read with roles: the role shows", () => {
     for (const [format, role] of [["name", null], ["cause", null], ["custom", null], ["role", "Doctor"], ["full", "Doctor"]]) {
       const g = game(); kill(g, "Kabir"); const s = dawn(g, format as string);
-      expect(s.dawnFormats[1]).toBe(format);
+      expect(s.dawnFormats![1]).toBe(format);
       expect(shown(s, "Kabir")).toBe(role);
     }
   });
@@ -44,7 +44,7 @@ describe("a role kept back at dawn stays off the phones and the TV", () => {
   test("restarting a day keeps how its dawn was read", () => {
     let s = game(); kill(s, "Kabir"); s = dawn(s, "name");
     act.restartDay(); (A.ui.sheet as any).onOk();
-    expect(A.s.dawnFormats[1]).toBe("name");
+    expect(A.s.dawnFormats![1]).toBe("name");
     expect(shown(A.s, "Kabir")).toBe(null);
   });
   test("a game saved before formats were kept shows the role as it always did", () => {
