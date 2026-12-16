@@ -61,6 +61,7 @@ const CFG: [string, Cfg[]][] = [
     ["showdown", "bool", "Showdown for a living Jester or Executioner", "Play one more day after a faction secures the win, so they can still pull it off."],
   ]],
   ["Running the game", [
+    ["brain", "bool", "Game brain", "Tips during the game: lines to read to the table, activities to try, and notes only you see."],
     ["bluffDead", "bool", "Call dead roles at night as a bluff", "The table cannot tell which roles are gone."],
     ["stalemateCycles", "sel", "Offer a draw after nights with no deaths", "For endless standoffs, such as a Godfather and a Serial Killer who cannot kill each other.", [[0, "Never"], [2, "2 nights"], [3, "3 nights"], [4, "4 nights"], [5, "5 nights"]]],
     ["dayTimer", "sel", "Day discussion timer", "", [[0, "Off"], [2, "2 min"], [3, "3 min"], [5, "5 min"], [8, "8 min"], [10, "10 min"], [15, "15 min"]]],
