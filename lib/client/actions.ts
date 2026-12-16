@@ -450,7 +450,7 @@ export function showRoleNews(key: string) {
 export function defaultFormat() { const c = A.s.config; return c.revealOnDeath && c.showCause ? "full" : c.revealOnDeath ? "role" : c.showCause ? "cause" : "name"; }
 export function startDay() {
   const N = A.s.night; const fmt = A.ui.annFormat || defaultFormat();
-  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom: A.ui.annCustom }; })) return;
+  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom: A.ui.annCustom }; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: fmt }; })) return;
   A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom: A.ui.annCustom }; top0(); emit();
   narrate(dawnLine(A.s, N, fmt, A.ui.annCustom));
 }
@@ -568,7 +568,7 @@ export function restartDay() {
   const N = A.s.day; const i = lastHist(`Start Day ${N}`);
   if (i < 0) { toast("The start of this day is no longer in the undo history."); return; }
   confirmSheet({ title: `Restart Day ${N}?`, body: "Today’s votes, executions, guesses and reveals are undone. The night’s results stay. You can undo this.", ok: `Restart Day ${N}`, danger: true, onOk: () => {
-    const pre = JSON.stringify(A.s); const prevAnn = A.s.lastAnnounce; const s = JSON.parse(A.hist[i].snap); E.startDay(s); if (prevAnn && prevAnn.n === N) s.lastAnnounce = prevAnn;
+    const pre = JSON.stringify(A.s); const prevAnn = A.s.lastAnnounce; const s = JSON.parse(A.hist[i].snap); E.startDay(s); if (prevAnn && prevAnn.n === N) { s.lastAnnounce = prevAnn; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: prevAnn.format }; }
     A.s = s; A.hist.push({ label: `Restart Day ${N}`, snap: pre, t: Date.now() }); if (A.hist.length > 80) A.hist.shift();
     resetUi(); A.ui.view = "command"; save(); top0(); toast(`Day ${N} restarted`); emit(); } });
 }
