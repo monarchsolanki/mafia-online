@@ -28,18 +28,12 @@ function publicFacts(s: Game): Pub {
   const nm = (id: string) => E.pname(s, id);
   // at dawn the night's deaths aren't read out yet: until the day starts, the table still counts them alive
   const unheard = new Set(s.phase === "dawn" ? s.deaths.filter(d => d.ph === "N" + s.night || d.ph === "D" + s.night).map(d => d.id) : []);
-  // a role is public once the table has heard it: at an execution, by day, or at a dawn the Game Master read out with roles
-  const ann = s.lastAnnounce;
-  const told = (d: any): string | null => {
-    if (!d.publicRole) return null;
-    if (d.execution || !/^N\d+$/.test(d.ph)) return d.publicRole;
-    return ann && ann.n === +d.ph.slice(1) && (ann.format === "role" || ann.format === "full") ? d.publicRole : null;
-  };
   return {
     seed: String(s.id || "g"), phase: s.phase, day: s.day, night: s.night,
     alive: s.players.filter(p => p.alive || unheard.has(p.id)).map(p => ({ id: p.id, name: p.name })),
     dead: s.deaths.filter(d => !unheard.has(d.id)).map((d: any) => {
-      const role = told(d); const r = role ? E.getRole(s, d.role) : null;
+      // only a role the table has heard: at an execution, by day, or at a dawn read out with roles
+      const role = E.toldRole(s, d); const r = role ? E.getRole(s, d.role) : null;
       return { id: d.id, name: nm(d.id), role, team: r ? r.team : null, ph: d.ph, execution: !!d.execution };
     }),
     votes: (s.votes || []).map((v: any) => ({ day: v.day, round: v.round, votes: v.votes || {}, result: v.result || {}, trial: v.trial })),
@@ -113,7 +107,7 @@ function sayTips(p: Pub): Tip[] {
         : `Yesterday you executed ${d.name}, the ${d.role}. Not Mafia. The Mafia are still here.` });
     } else if (!y.some(v => v.result.type === "execute")) // (a Prince voted out but spared wasn't "nobody")
       out.push({ id: "yesterday", kind: "say", score: 66, text: "Yesterday nobody was executed. The Mafia slept well because of it. Can the town afford another quiet vote?" });
-    if (y.some(v => v.round > 1 || v.result.type === "revote" || v.result.type === "random" || v.result.host)) out.push({ id: "tie", kind: "say", score: 58, text: "Yesterday’s vote came down to a tie. Today: no fence-sitting." });
+    if (y.some(v => v.round > 1 || v.result.type === "revote" || v.result.type === "random" || v.result.random || v.result.host)) out.push({ id: "tie", kind: "say", score: 58, text: "Yesterday’s vote came down to a tie. Today: no fence-sitting." });
   }
   // the end is near
   if (p.alive.length === 3) out.push({ id: "final3", kind: "say", score: 96, text: "Three players left. The next vote decides everything. Each of you gets one minute. Then we vote." });

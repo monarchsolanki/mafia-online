@@ -117,7 +117,7 @@ export function toast(msg: string) {
 export function confirmSheet(o: { title: string; body?: string; ok?: string; danger?: boolean; onOk: () => void; detail?: string[] }) {
   A.ui.sheet = Object.assign({ type: "confirm" }, o); emit();
 }
-export const top0 = () => { try { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); } catch { window.scrollTo(0, 0); } };
+export const top0 = () => { if (typeof window === "undefined") return; try { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); } catch { window.scrollTo(0, 0); } };
 
 export function resetUi() {
   Object.assign(A.ui, { nightIdx: 0, draft: null, sheet: null, peek: {}, showAssign: false, delivered: {}, autoNext: null, timer: null, promptSel: {}, annFormat: null, annCustom: "" });

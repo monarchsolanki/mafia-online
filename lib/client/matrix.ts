@@ -13,9 +13,13 @@ export function voteMatrix(s: Game, reveal: boolean): VoteMatrix {
   const evil = (id: string) => { const p = E.getP(s, id); return !!p && E.isEvil(s, p); };
   const ballots = (s.votes || []).filter(v => v.votes && Object.keys(v.votes).length);
   const cols = ballots.map((v, i) => {
-    const r = v.result || {}; const acc = v.trial;
+    let r = v.result || {}; const acc = v.trial;
+    if (r.type === "random") { // saved before the record kept the coin's outcome: read it from who was executed that day
+      const ex = E.executedOn(s, v.day); const won = ex && (acc ? ex.id === acc : (r.tied || []).includes(ex.id));
+      r = won ? { type: "execute", target: ex!.id, random: true } : acc ? { type: "none", acquit: true, random: true } : { type: "none", random: true };
+    }
     const label = `Day ${v.day}${v.round > 1 ? ` · ${v.round}` : ""}${acc ? ` · ${name(acc)} on trial` : ""}`;
-    const outcome = r.type === "execute" ? (r.spared ? `${name(r.target)} survived` : `${name(r.target)} out`) : r.acquit ? `${name(acc!)} freed` : r.type === "revote" ? "Tied" : "No execution";
+    const outcome = (r.type === "execute" ? (r.spared ? `${name(r.target)} survived` : `${name(r.target)} out`) : r.acquit ? `${name(acc!)} freed` : r.type === "revote" ? "Tied" : "No execution") + (r.random ? " · coin toss" : "");
     return { key: `${v.day}-${v.round}-${i}`, label, outcome };
   });
   const rows = s.players.map(p => {

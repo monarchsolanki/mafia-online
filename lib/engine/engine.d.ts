@@ -104,6 +104,8 @@ export interface Game {
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };
   lastAnnounce?: { n: number; format: string; custom?: string };
+  /** How each dawn was read out, by night: "name", "cause", "role", "full" or "custom". */
+  dawnFormats?: Record<string, string>;
 }
 
 export interface NightStepAbility { id: string; kind: string; verb: string; target: string; ok: boolean; why?: string }
@@ -152,6 +154,7 @@ declare const Engine: {
   mayVote(s: Game, p: Player): boolean;
   ghostsLeft(s: Game): Player[];
   ghostSet(s: Game, id: string, used: boolean): Game;
+  toldRole(s: Game, rec: Death): string | null;
   isInvestigator(s: Game, p: Player): boolean;
   story(s: Game): GameStory | null;
   seatList(pool: Record<string, number>): string[];
