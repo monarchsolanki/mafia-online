@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, test, expect } from "vitest";
 import Engine from "@/lib/engine/engine";
-import { brainTips } from "@/lib/client/brain";
+import { brainTips, activityFor } from "@/lib/client/brain";
 
 const E: any = Engine;
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Arjun"];
@@ -96,6 +96,15 @@ describe("what the brain suggests", () => {
     let s = toDay(game(["mafia", "doctor", "villager", "villager", "villager"]));
     E.manualKill(s, P(s, "Dev").id, "killed"); E.manualKill(s, P(s, "Isha").id, "killed");
     expect(brainTips(s)[0].id).toBe("final3");
+  });
+  test("no two days in a row get the same activity, and Day 2 never repeats Day 1's trust round", () => {
+    for (let g = 0; g < 300; g++) {
+      const seed = "g" + g.toString(36);
+      expect(activityFor(seed, 1)).toBe(1);
+      for (let d = 2; d <= 12; d++) expect(activityFor(seed, d)).not.toBe(activityFor(seed, d - 1));
+    }
+    let s = toDay(game()); vote(s, "Isha", ["Dev", "Arjun"]); E.startNight(s); s = toDay(s);
+    expect(brainTips(s).find(t => t.id === "activity")!.text).not.toMatch(/trust/);
   });
   test("the same moment always gives the same tips, best first", () => {
     let s = toDay(game()); vote(s, "Isha", ["Dev", "Arjun"]); E.startNight(s); s = toDay(s);
