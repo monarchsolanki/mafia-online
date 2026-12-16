@@ -109,7 +109,7 @@ export interface Game {
 export interface NightStepAbility { id: string; kind: string; verb: string; target: string; ok: boolean; why?: string }
 export interface NightStep {
   key: string; type: "faction" | "player" | "bluff"; wake: number; title: string; script: string;
-  faction?: "mafia" | "vampire"; actors?: string[]; kind?: string;
+  faction?: "mafia" | "vampire"; actors?: string[]; kind?: string; rest?: boolean; // rest: the Mafia only meet tonight (no kill on Night 1)
   actor?: string; roleId?: string; drunk?: boolean; abilities?: NightStepAbility[];
 }
 

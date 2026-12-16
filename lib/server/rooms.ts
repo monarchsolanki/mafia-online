@@ -47,6 +47,7 @@ function checkNightChoice(view: any, b: any): { step_key: string; ab: string | n
   if (!n || typeof b.nightKey !== "string" || n.key !== b.nightKey) fail(409, "The night has moved on. Your screen will update.");
   const st = (n.steps || []).find((x: any) => x && x.key === b.stepKey);
   if (!st) fail(403, "That choice isn’t yours to make.");
+  if (st.type === "rest") fail(400, "There’s no kill tonight.");
   if (b.pass === true) return { step_key: st.key, ab: null, targets: [], opts: {} };
   const t = Array.isArray(b.targets) ? b.targets.map(String) : [];
   const o = b.opts && typeof b.opts === "object" ? b.opts : {};

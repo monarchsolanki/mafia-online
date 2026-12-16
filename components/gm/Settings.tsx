@@ -7,6 +7,7 @@ import { Online } from "@/lib/client/online";
 import { Cloud } from "@/lib/client/cloud";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
+import { Picker } from "@/components/ui/Picker";
 import { OnlinePanel } from "./OnlinePanel";
 
 const rng = (a: number, b: number, f = (x: number) => String(x)) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, f(a + i)] as [number, string]);
@@ -29,6 +30,7 @@ const CFG: [string, Cfg[]][] = [
     ["nkSuspicious", "bool", "Police also give a thumbs up to killers", "Serial Killer, Arsonist, Werewolf (full moons only) and Vampires. Off: only the Mafia."],
   ]],
   ["Killing", [
+    ["noKillN1", "bool", "No Mafia kill on Night 1", "The Mafia wake up and see each other, but don’t kill until Night 2. Good for small games of 5 or 6."],
     ["mafiaBackup", "bool", "Backup Mafia carrier", "If the carrier is blocked or jailed, another member carries out the kill."],
     ["promote", "bool", "A Mafioso or Mafia member takes over when the Godfather dies"],
     ["vigNight1", "bool", "Vigilante may shoot on Night 1"],
@@ -79,11 +81,9 @@ export function ConfigPanel() {
                 <button className="switch" role="switch" aria-checked={!!c[k]} aria-labelledby={`cl-${k}`} onClick={() => act.cfgToggle(k)} />
               </div>
             ) : (
-              <div className="toggle" key={k} style={{ flexWrap: "wrap" }}>
-                <div className="grow" style={{ minWidth: 180 }}><b><label htmlFor={`cf-${k}`}>{label}</label></b>{desc && <span>{desc}</span>}</div>
-                <select id={`cf-${k}`} className="input" style={{ width: "auto", maxWidth: 240, minHeight: 44, fontSize: 15 }} value={String(c[k])} onChange={e => act.cfgSet(k, e.target.value)}>
-                  {opts!.map(([v, l]) => <option key={String(v)} value={String(v)}>{l}</option>)}
-                </select>
+              <div className="toggle cfg-sel" key={k}>
+                <div className="grow"><b aria-hidden="true">{label}</b>{desc && <span>{desc}</span>}</div>
+                <Picker label={label} showLabel={false} variant="pill" layout="list" value={String(c[k])} options={opts!.map(([v, l]) => ({ id: String(v), name: l }))} onPick={v => act.cfgSet(k, v)} />
               </div>
             ))}
           </div>

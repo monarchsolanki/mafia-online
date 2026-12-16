@@ -8,7 +8,7 @@ const FACTION_ASK: Record<string, string> = { mafia: "Choose tonight’s victim.
 
 function who(st: NightStep): string { return st.type === "faction" ? (st.faction === "mafia" ? "Mafia" : "Vampires") : st.title; }
 function askFor(s: Game, st: NightStep): string {
-  if (st.type === "faction") return FACTION_ASK[st.faction || "mafia"];
+  if (st.type === "faction") return st.rest ? "See who is with you. There is no kill tonight." : FACTION_ASK[st.faction || "mafia"];
   if (st.type === "player") { const ab = (st.abilities || []).find(a => a.ok) || (st.abilities || [])[0]; return (ab && SCRIPT[ab.kind]) || "What do you do tonight?"; }
   const r = E.getRole(s, st.key.replace(/^bluff:/, "")); const k = r && (r.abilities || []).find(a => !E.KINDS[a.kind].day && !a.viaFaction);
   return (k && SCRIPT[k.kind]) || "What do you do tonight?";

@@ -267,9 +267,9 @@ function nightFalls() {
 /** Read a line aloud when the narrator is on. */
 export function narrate(text: string, onEnd?: () => void) { if (A.prefs.voice) Voice.say(text, onEnd); }
 /** A step with nothing to record tonight: a role called only as a bluff, an ability that can't be used tonight (the Vigilante on
- *  Night 1), or a player busy carrying out the faction's kill. The narrator calls it like any other — then carries on by itself. */
+ *  Night 1), a player busy carrying out the faction's kill, or the Mafia on Night 1 under the no-kill house rule. The narrator calls it like any other — then carries on by itself. */
 export function quietStep(st?: NightStep): boolean {
-  if (!st) return false; if (st.type === "bluff") return true; if (st.type !== "player") return false;
+  if (!st) return false; if (st.type === "bluff" || st.rest) return true; if (st.type !== "player") return false;
   if (A.s.actions.some(a => (a.key === "mafia" || a.key === "vampire") && a.actor === st.actor)) return true;
   return !(st.abilities || []).some(a => a.ok);
 }
