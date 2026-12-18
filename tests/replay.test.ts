@@ -360,6 +360,41 @@ describe("replay: each day's votes and deaths", () => {
   });
 });
 
+describe("replay: cases from Codex's review of #43", () => {
+  test("an Executioner who becomes a Jester and is then executed: the change comes first, and the death names the Jester", () => {
+    let s = game(["godfather", "doctor", "executioner", "goodguesser", "villager", "villager"]);
+    s.players.find((p: any) => p.name === "Kabir").meta.target = id(s, "Riya");
+    s = E.resolveNight(s); E.startDay(s);
+    expect(E.guess(s, id(s, "Dev"), id(s, "Riya"), "doctor")).toEqual({ correct: true }); // Kabir's target dies: he becomes a Jester
+    E.quickExecute(s, id(s, "Kabir")); ended(s);
+    const t = texts(day(s, 1));
+    const change = t.indexOf("Kabir (Executioner) became a Jester.");
+    expect(change).toBeGreaterThanOrEqual(0);
+    expect(t.indexOf("The town executed Kabir (Jester).")).toBeGreaterThan(change);
+    expect(t).not.toContain("The town executed Kabir (Executioner).");
+  });
+
+  test("a game ended mid-night keeps the Game Master's kill, leaves out the unresolved check, and adds no day", () => {
+    const s = game(["godfather", "doctor", "police", "villager", "villager", "villager"]);
+    act(s, "Kabir", "inv", "Aman"); // still pending when the game ends
+    E.manualKill(s, id(s, "Riya")); ended(s);
+    expect(E.replay(s).map((x: any) => x.key)).toEqual(["N1"]);
+    const t = texts(night(s, 1));
+    expect(t).toContain("Riya (Doctor) was removed by the Game Master.");
+    expect(t.some((x: string) => /Kabir|Nobody died/.test(x))).toBe(false);
+  });
+
+  test("a douse on another Arsonist reads as an attempt; a douse on anyone else still reads as done", () => {
+    let s = game(["godfather", "arsonist", "arsonist", "villager", "villager", "villager"]);
+    act(s, "Riya", "douse", "Kabir"); act(s, "Kabir", "douse", "Dev");
+    s = E.resolveNight(s); ended(s);
+    expect(s.players.find((p: any) => p.name === "Kabir").fx.doused).toBeFalsy(); // the rule itself is unchanged
+    const t = texts(night(s, 1));
+    expect(t).toContain("Riya (Arsonist) tried to douse Kabir, but an Arsonist can't be doused.");
+    expect(t).toContain("Kabir (Arsonist) doused Dev.");
+  });
+});
+
 describe("the replay on phones and the TV", () => {
   test("replay and replayTv reach phones and the TV only after the game ends", () => {
     let s = game(SIX);
