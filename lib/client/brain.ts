@@ -165,14 +165,16 @@ function youTips(s: Game): Tip[] {
   const alive = s.players.filter(p => p.alive);
   // counted the way the win check counts: a sleeping or silent member is Mafia while any real Mafia live
   const real = alive.some(p => p.team === "mafia" && !E.isHidden(s, p)); const mafia = real ? alive.filter(p => p.team === "mafia") : [];
-  const others = alive.length - mafia.length;
-  const w = E.evaluateWin(s, { ignoreShowdown: true });
+  const w = E.evaluateWin(s);
   const onlyKiller = w.status === "ongoing" && (w.blockers || []).filter(k => k !== "town").join() === "mafia"; // a Serial Killer or Vampires alive block parity
   const noKill = s.phase === "night" && s.night === 1 && !!s.config.noKillN1;
-  if (s.config.parity && onlyKiller && !noKill && others - mafia.length === 1) {
+  // the votes the Mafia control against everyone else's, as the parity win counts them (a revealed Mayor and unused ghost votes count)
+  const v = E.voteControl(s, "mafia");
+  if (s.config.parity && onlyKiller && !noKill && v.rest - v.mine === 1) {
+    const count = `${v.mine} Mafia vote${v.mine === 1 ? "" : "s"}, ${v.rest} against`;
     out.push({ id: "parity", kind: "you", score: 82, text: s.phase === "night"
-      ? `The Mafia win at dawn if their kill lands tonight (${mafia.length} Mafia, ${others} others).`
-      : `One more innocent execution and the Mafia win (${mafia.length} Mafia, ${others} others). Give the town its full time today.` });
+      ? `The Mafia win at dawn if their kill lands tonight (${count}).`
+      : `One more innocent execution and the Mafia win (${count}). Give the town its full time today.` });
   }
   if (mafia.length === 1 && alive.length >= 5) out.push({ id: "last-mafia", kind: "you", score: 46, text: `Only ${mafia[0].name} is left of the Mafia. The town is close. A long, tense day suits this moment.` });
   if (s.phase === "day") {
