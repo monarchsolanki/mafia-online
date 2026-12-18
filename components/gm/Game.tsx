@@ -3,6 +3,8 @@ import { Awards } from "@/components/ui/Awards";
 import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
 import type { NightStep } from "@/lib/engine/engine";
+import { playedHistory } from "@/lib/client/history";
+import { endRivalry } from "@/lib/client/rivalries";
 import { A, emit, undo, P, role, plural, fmtDur, teamName, toast } from "@/lib/client/store";
 import { Online, phoneMode } from "@/lib/client/online";
 import * as act from "@/lib/client/actions";
@@ -494,6 +496,7 @@ function Rate() {
 }
 
 function Ended() {
+  const rivalry = endRivalry(A.s, playedHistory());
   const s = A.s; const r = s.result!; const st = E.stats(s); const wins = new Set(r.winners.map(w => w.id));
   const fate = (pid: string, alive: boolean) => { if (alive) return "survived"; const d = s.deaths.slice().reverse().find(x => x.id === pid); return d ? `died ${d.ph}, ${d.cause}` : "died"; };
   return (<>
@@ -501,6 +504,7 @@ function Ended() {
       <h1 className="mega phase-title">{r.factionName} {r.faction === "draw" || r.faction.startsWith("solo:") ? "wins" : "win"}.</h1>
       <p className="lead" style={{ marginTop: 16 }}>{r.reason}</p>
     </section>
+    {rivalry && <p className="note"><Icon name="users" size="sm" /><span>{rivalry}</span></p>}
     <Rate />
     {(() => { const st = E.story(s); return st ? <StoryShare story={st} onToast={toast} /> : null; })()}
     <div className="stack" style={{ marginTop: 18 }}>

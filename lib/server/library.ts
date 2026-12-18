@@ -12,7 +12,8 @@ const LIMITS: Record<Kind, { count: number; bytes: number }> = {
   role: { count: 100, bytes: 32_000 },
   game: { count: 60, bytes: 1_500_000 },
 };
-const META_BYTES = 4_000;
+// Finished games can have up to 1,560 directed vote pairs at a 40-player table.
+const META_BYTES = 4_000, GAME_META_BYTES = 24_000;
 const size = (o: unknown) => Buffer.byteLength(JSON.stringify(o ?? null));
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -40,7 +41,7 @@ export async function saveItem(store: Store, host: Host, body: Record<string, un
   const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
   if (!name) fail(400, "Give it a name.");
   const meta = body.meta && typeof body.meta === "object" ? body.meta as Record<string, unknown> : {};
-  if (size(meta) > META_BYTES) fail(413, "Item details are too large.");
+  if (size(meta) > (kind === "game" ? GAME_META_BYTES : META_BYTES)) fail(413, "Item details are too large.");
   const data = body.data ?? {};
   if (size(data) > LIMITS[kind].bytes) fail(413, kind === "game" ? "This game is too large to save to your account. Export a save file instead." : "That item is too large to save.");
   const now = new Date().toISOString();
