@@ -44,13 +44,13 @@ test.each([true, false])("5000 deals keep locks and exact counts with fair deal 
   }
 });
 
-test("reshuffle keeps original locks, targets and Drunk card while same restart preserves all cards", () => {
+test("reshuffle clears locks and deals targets and the Drunk card while same restart preserves all cards", () => {
   const s = table();
   s.setup.pool = { mafia: 2, guardian: 1, executioner: 1, villager: 2, doctor: 1, police: 1, drunk: 1 };
   E.assignRoles(s, history);
   const original = s.initialRoles;
   const next = E.restartGame(s, "reshuffle", history);
-  expect(next.players[7]).toMatchObject({ lock: true, roleId: "doctor" });
+  expect(next.players.every(p => !p.lock)).toBe(true);
   expect(next.players.filter(p => p.meta.drunk)).toHaveLength(1);
   for (const p of next.players.filter(p => ["executioner","guardian"].includes(p.roleId!))) expect(p.meta.target).toBeTruthy();
   expect(E.restartGame(s, "same", history).initialRoles).toEqual(original);
