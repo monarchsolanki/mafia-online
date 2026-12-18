@@ -9,6 +9,7 @@ import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
 import { Cloud } from "./cloud";
 import { sheetPath } from "./rolesheet";
+import { replayTvOf } from "./online";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -634,3 +635,15 @@ export function pinSet(v: string) { if (!/^\d{4}$/.test(v.trim())) { toast("The 
 export function pinClear() { A.s.config.godPin = ""; save(); toast("PIN removed"); emit(); }
 export function toggleSound() { A.prefs.sound = !A.prefs.sound; savePrefs(); if (A.prefs.sound) { Sound.unlock(); Sound.confirm(); } emit(); }
 export { saveLibrary };
+
+/* ---------- "What really happened" on the TV: the host's remote ---------- */
+// Not game moves, so not `cmd`: undo never steps through them. `rev` only grows (to at least the time of the tap), so the
+// TV still takes a tap made after an undo has brought back an older control.
+function replayTv(change: (c: { rev: number; playing: boolean; shift: number; done: boolean }) => void) {
+  if (A.s.phase !== "ended" || !A.s.result) return;
+  const c = replayTvOf(A.s); change(c); c.rev = Math.max(c.rev + 1, Date.now());
+  A.s.replayTv = c; save(); emit();
+}
+export const replayTvPlay = (playing: boolean) => replayTv(c => { c.playing = playing; });
+export const replayTvStep = (d: 1 | -1) => replayTv(c => { c.shift += d; });
+export const replayTvSkip = () => replayTv(c => { c.done = true; });

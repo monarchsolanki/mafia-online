@@ -10,6 +10,7 @@ import { RoleAnswer } from "@/components/fx/RoleAnswer";
 import { DeathScene } from "@/components/fx/DeathScene";
 import { VoteReveal, LastWords, BallotClock } from "@/components/fx/VoteDrama";
 import { StoryShare } from "@/components/fx/StoryShare";
+import { ReplaySteps } from "@/components/ui/Replay";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
@@ -513,11 +514,16 @@ function Ended({ r }: { r: any }) {
       </section>
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
+      {r.replay?.length ? <ReplaySteps steps={r.replay} short={!!r.replayShort} /> : r.replayShort ? (
+        <section className="section"><h2 className="title">What really happened</h2>
+          <p className="small muted" style={{ marginTop: 6 }}>This game was too long to send to phones. The Game Master’s phone has every night and day.</p></section>) : null}
       <section className="section">
         <h2 className="title">Winners</h2>
         <div className="row" style={{ marginTop: 10, gap: 6 }}>{r.winners.length ? r.winners.map((w: any, i: number) => <span key={i} className="chip solid">{w.name}</span>) : <span className="muted">Nobody won.</span>}</div>
       </section>
-      {r.matrix && <VoteMatrix m={r.matrix} title="How the town voted" />}
+      {r.matrix ? <VoteMatrix m={r.matrix} title="How the town voted" /> : r.matrixOmitted ? (
+        <section className="section"><h2 className="title">How the town voted</h2>
+          <p className="small muted" style={{ marginTop: 6 }}>Too many votes to send to phones. The Game Master’s phone has the full table.</p></section>) : null}
       <section className="section">
         <h2 className="title">Every role</h2>
         <div className="list" style={{ marginTop: 6 }}>{r.roles.map((x: any, i: number) => (

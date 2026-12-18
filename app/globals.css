@@ -825,6 +825,38 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 .brain.k-you { background: transparent; border: 1.5px dashed color-mix(in oklab, var(--ink-2) 55%, transparent); }
 .brain-acts { margin-top: 14px; }
 
+/* "What really happened": one night or day at a time on the end screens */
+.replay-step { margin-top: 14px; }
+.replay-lines { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.replay-line { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; line-height: 1.4; overflow-wrap: anywhere; }
+.replay-line .ic { margin-top: 2px; color: var(--ink-2); }
+.replay-line.t-attack .ic, .replay-line.t-death .ic { color: var(--blood); }
+.replay-line.t-protect .ic, .replay-line.t-save .ic { color: var(--team-town); }
+.replay-line.detail { margin-top: -6px; font-size: 0.875rem; color: var(--ink-2); }
+.replay-nav { margin-top: 18px; gap: 8px; }
+.replay-nav .grow { text-align: center; }
+.replay-all { margin-top: 10px; }
+.replay-remote { margin-top: 18px; }
+
+/* TV finale. Reserve the awards' space during the reveal so the cards never jump. */
+@media (prefers-reduced-motion: no-preference) {
+  .tv-end.revealing .tv-awards { animation: fade 600ms ease-out var(--award-delay) backwards; }
+  .tv-replay-lines li { animation: fade 300ms ease-out backwards; }
+}
+/* Keep fractional zoom rounding inside the canvas, including the awards' bottom border. */
+.tv-canvas .tv-end, .tv-canvas .tv-replay { padding-bottom: 16px; }
+.tv-replay-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.tv-replay-count { color: var(--ink-2); font-size: clamp(1rem, calc(1.5 * var(--u)), 1.75rem); font-weight: 650; white-space: nowrap; }
+.tv-replay-track { height: 5px; border-radius: 5px; background: color-mix(in oklab, var(--ink) 20%, transparent); margin-bottom: 32px; }
+.tv-replay-track span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.tv-replay-lines { list-style: none; padding: 0; margin: 26px 0 0; font-size: clamp(1.35rem, calc(2.25 * var(--u)), 2.7rem); line-height: 1.2; }
+.tv-replay-lines li { display: flex; gap: 0.55em; padding: 0.22em 0; break-inside: avoid; overflow-wrap: anywhere; }
+.tv-replay-lines .ic { width: 1em; height: 1em; margin-top: 0.1em; color: var(--accent); }
+.tv-replay-lines .detail { font-size: 0.8em; color: var(--ink-2); }
+.tv-canvas .tv-replay-lines.compact { font-size: 32px; columns: 2; column-gap: 56px; }
+.tv-canvas .tv-replay-lines.dense { font-size: 22px; columns: 2; column-gap: 40px; }
+.tv-replay .tv-note { margin-top: 22px; }
+
 .tv-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; margin-top: 24px; }
 .tv-awards > div { padding: 18px; border: 1px solid var(--ink-2); border-radius: 16px; overflow-wrap: anywhere; font-size: 21px; color: var(--ink-2); }
 .tv-awards b { display: block; font-size: 28px; line-height: 1.1; margin: 6px 0; color: var(--ink); }

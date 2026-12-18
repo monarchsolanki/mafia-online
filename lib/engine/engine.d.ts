@@ -70,7 +70,15 @@ export interface RoleNews { key: string; pid: string; from: string; fromTeam: Te
 export interface Report {
   night: number; deaths: Death[]; saves: { target: string; by: string | null; how: string; attacker?: string; cause: string }[];
   messages: Message[]; lines: string[]; publicNotes: string[]; visits: { from: string; to: string; kind: string }[]; cancelled: { actor: string; kind: string; why: string }[]; why?: string[];
+  /** Every action at the end of the night (missing in games saved before the replay). `chosen` is what the player
+   *  picked; `targets` is where it landed after a Transporter or Witch. `live` false: it was cancelled, see `why`. */
+  acts?: ReportAct[];
 }
+/** One line of the after-game replay. `detail` lines (who voted for whom) are smaller, and dropped first when space runs out. */
+export interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
+/** One night or day of the replay: key "N1" or "D1", label "Night 1" or "Day 1". */
+export interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
+export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
@@ -105,6 +113,8 @@ export interface Game {
   lastWin?: WinCheck | null;
   lastStandDone?: boolean;
   result: { faction: string; factionName: string; reason: string; winners: { id: string; why: string }[]; forced?: boolean } | null;
+  /** The host's remote for the replay on the TV, once the game has ended. A rematch starts without it. */
+  replayTv?: { rev: number; playing: boolean; shift: number; done: boolean };
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };
@@ -164,6 +174,8 @@ declare const Engine: {
   isInvestigator(s: Game, p: Player): boolean;
   awards(s: Game): Award[];
   story(s: Game): GameStory | null;
+  /** What really happened, night by night and day by day. Empty until the game has ended with a result. */
+  replay(s: Game): ReplayStep[];
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
   setDrunk(s: Game, pid: string, on: boolean): Game;
