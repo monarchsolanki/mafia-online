@@ -113,6 +113,8 @@ export interface Game {
   lastWin?: WinCheck | null;
   lastStandDone?: boolean;
   result: { faction: string; factionName: string; reason: string; winners: { id: string; why: string }[]; forced?: boolean } | null;
+  /** The host's remote for the replay on the TV, once the game has ended. A rematch starts without it. */
+  replayTv?: { rev: number; playing: boolean; shift: number; done: boolean };
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };

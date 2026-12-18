@@ -3,6 +3,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, test, expect } from "vitest";
 import E from "@/lib/engine/engine";
+import { publicView } from "@/lib/client/online";
+import { A } from "@/lib/client/store";
+import * as host from "@/lib/client/actions";
 
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Omar", "Pia", "Ravi", "Sara"];
 
@@ -344,5 +347,52 @@ describe("replay: each day's votes and deaths", () => {
     E.skipVote(s); E.startNight(s); s = ended(E.resolveNight(s));
     expect(s.day).toBe(2);
     expect(E.replay(s).map((x: any) => x.key)).toEqual(["N1", "D1", "N2"]);
+  });
+});
+
+describe("the replay on phones and the TV", () => {
+  test("replay and replayTv reach phones and the TV only after the game ends", () => {
+    let s = game(SIX);
+    kill(s, "Aman", "Riya");
+    expect(publicView(s).result).toBeUndefined(); // night
+    s = E.resolveNight(s);
+    expect(publicView(s).result).toBeUndefined(); // dawn
+    E.startDay(s);
+    expect(publicView(s).result).toBeUndefined(); // day
+    expect(JSON.stringify(publicView(s))).not.toMatch(/replay|sent Aman/);
+    ended(s);
+    const r = publicView(s).result;
+    expect(r.replay).toEqual(E.replay(s));
+    expect(r.replay.map((x: any) => x.key)).toEqual(["N1", "D1"]);
+    expect(r.replayTv).toEqual({ rev: 0, playing: true, shift: 0, done: false });
+  });
+
+  test("TV controls add up: three Next taps and one Back give shift 2, and every tap raises the revision", () => {
+    A.s = ended(game(SIX)); A.hist = [];
+    const revs: number[] = [];
+    const tap = (f: () => void) => { f(); revs.push(A.s.replayTv!.rev); };
+    tap(() => host.replayTvStep(1)); tap(() => host.replayTvStep(1)); tap(() => host.replayTvStep(1)); tap(() => host.replayTvStep(-1));
+    tap(() => host.replayTvPlay(false));
+    expect(A.s.replayTv).toMatchObject({ shift: 2, playing: false, done: false });
+    tap(() => host.replayTvSkip());
+    expect(A.s.replayTv).toMatchObject({ shift: 2, playing: false, done: true });
+    for (let i = 1; i < revs.length; i++) expect(revs[i]).toBeGreaterThan(revs[i - 1]);
+    expect(publicView(A.s).result.replayTv).toEqual(A.s.replayTv);
+    expect(A.hist).toEqual([]); // the TV's controls are not game moves: undo never steps through them
+  });
+
+  test("TV controls do nothing before the game ends", () => {
+    A.s = game(SIX); A.hist = [];
+    host.replayTvStep(1); host.replayTvPlay(false); host.replayTvSkip();
+    expect(A.s.replayTv).toBeUndefined();
+  });
+
+  test("a rematch has no replay and no TV control", () => {
+    A.s = ended(game(SIX)); A.hist = [];
+    host.replayTvStep(1);
+    const next = E.restartGame(A.s, "same");
+    expect(next.replayTv).toBeUndefined();
+    expect(E.replay(next)).toEqual([]);
+    expect(publicView(next).result).toBeUndefined();
   });
 });
