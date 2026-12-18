@@ -56,9 +56,8 @@ const CFG: [string, Cfg[]][] = [
     ["mayorOnce", "bool", "The Mayor's bonus vote works only once", "Only the first vote after the Mayor reveals counts extra. After that the Mayor votes as one.", null, hasMayor],
   ]],
   ["Winning", [
-    ["parity", "bool", "A killing faction wins at parity", "When it matches everyone else alive, it controls the vote."],
+    ["parity", "bool", "A killing faction wins at parity", "When its votes match everyone else's, it controls the vote. A revealed Mayor's extra votes and unused ghost votes count; a Sleeper still asleep does not vote with the Mafia."],
     ["lastStand", "bool", "The Mafia's last stand", "When the last of the Mafia falls, they may name the town's investigator. Right, and they steal the win; wrong, and the Town wins."],
-    ["showdown", "bool", "Showdown for a living Jester or Executioner", "Play one more day after a faction secures the win, so they can still pull it off."],
   ]],
   ["Running the game", [
     ["brain", "bool", "Game brain", "Tips during the game: lines to read to the table, activities to try, and notes only you see."],
@@ -137,7 +136,6 @@ export function SettingsView() {
             <dt className="muted">Actions tonight</dt><dd style={{ margin: 0 }}>{s.actions.length}</dd>
             <dt className="muted">Scheduled</dt><dd style={{ margin: 0 }}>{s.scheduled.map(x => `${x.type} on ${E.pname(s, x.target)} (N${x.night})`).join(", ") || "None"}</dd>
             <dt className="muted">Prompts</dt><dd style={{ margin: 0 }}>{s.pending.map(q => `${q.type} · ${E.pname(s, q.actor)}`).join(", ") || "None"}</dd>
-            <dt className="muted">Showdown</dt><dd style={{ margin: 0 }}>{s.showdown ? "until end of Day " + s.showdown.endsAfterDay : "No"}</dd>
             <dt className="muted">Win check</dt><dd style={{ margin: 0 }}>{w ? w.status + (w.faction ? " · " + E.factionName(s, w.faction) : "") : "—"}</dd>
             {Object.entries(facs).map(([k, v]) => <Fragment key={k}><dt className="muted">{E.factionName(s, k)}</dt><dd style={{ margin: 0 }}>{v.alive} alive of {v.total}{w && w.faction === k ? " · has secured the win" : v.alive ? "" : " · eliminated"}</dd></Fragment>)}
             <dt className="muted">Undo history</dt><dd style={{ margin: 0 }}>{A.hist.length} steps</dd>

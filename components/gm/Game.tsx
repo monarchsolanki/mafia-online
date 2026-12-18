@@ -39,7 +39,7 @@ function Banners() {
         <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.endGameWin}><Icon name="flag" />End the game and reveal</button><button className="btn" onClick={act.dismissWin}>Keep playing</button></div>
       </section>);
   }
-  if (!s.winPrompt && s.lastWin && s.lastWin.status === "over" && !s.pending.some(q => q.type === "laststand")) out.push(<p key="still" className="note" style={{ marginBottom: 16 }}><Icon name="flag" size="sm" /><span><b>Win condition still met:</b> {E.factionName(s, s.lastWin.faction)}. You chose to keep playing. <button className="linkbtn" onClick={act.endGameWin}>End the game</button></span></p>);
+  if (!s.winPrompt && s.lastWin && s.lastWin.status === "over" && !s.pending.length) out.push(<p key="still" className="note" style={{ marginBottom: 16 }}><Icon name="flag" size="sm" /><span><b>Win condition still met:</b> {E.factionName(s, s.lastWin.faction)}. You chose to keep playing. <button className="linkbtn" onClick={act.endGameWin}>End the game</button></span></p>);
   const sm = E.stalemate(s);
   if (sm && s.phase !== "night") out.push(
     <section key="sm" className="well" role="alert" style={{ marginBottom: 18 }}>
@@ -48,7 +48,6 @@ function Banners() {
       <p className="small muted" style={{ marginTop: 6 }}>If the survivors can’t kill each other (say a Godfather and a Serial Killer, both with Basic defense), the game can’t end on its own.</p>
       <div className="row" style={{ marginTop: 12 }}><button className="btn primary sm" onClick={act.stalemateDraw}><Icon name="flag" size="sm" />End as a draw</button><button className="btn sm" onClick={act.stalemateAck}>Keep playing</button></div>
     </section>);
-  if (s.showdown) out.push(<p key="sd" className="note" style={{ marginBottom: 16 }}><Icon name="hourglass" size="sm" /><span><b>Showdown.</b> {E.factionName(s, s.showdown.faction)} has secured the game, but {s.showdown.pending.map(id => E.pname(s, id)).join(" and ")} can still win. Play continues until the end of Day {s.showdown.endsAfterDay}.</span></p>);
   return <>{out}</>;
 }
 

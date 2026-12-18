@@ -188,6 +188,11 @@ describe("the host's own notes follow the rules in play", () => {
     expect(ids(game(SMALL))).toContain("parity");
     expect(ids(game(SMALL, { noKillN1: true }))).not.toContain("parity");
   });
+  test("a revealed Mayor's extra votes are counted before warning that the Mafia are one step from winning", () => {
+    const s = toDay(game(["mafia", "godfather", "mayor", "villager", "villager", "villager"]));
+    E.manualKill(s, s.players[5].id); expect(ids(s)).toContain("parity"); // 2 Mafia votes against 3
+    E.mayorReveal(s, s.players[2].id); expect(ids(s)).not.toContain("parity"); // 2 against 4: two more deaths needed
+  });
   test("no parity warning when parity wins are off, or another killer is still in the game", () => {
     expect(ids(toDay(game(SMALL, { parity: false })))).not.toContain("parity");
     expect(ids(toDay(game(["mafia", "godfather", "serialkiller", "villager", "villager"])))).not.toContain("parity");
