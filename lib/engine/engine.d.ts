@@ -70,7 +70,11 @@ export interface RoleNews { key: string; pid: string; from: string; fromTeam: Te
 export interface Report {
   night: number; deaths: Death[]; saves: { target: string; by: string | null; how: string; attacker?: string; cause: string }[];
   messages: Message[]; lines: string[]; publicNotes: string[]; visits: { from: string; to: string; kind: string }[]; cancelled: { actor: string; kind: string; why: string }[]; why?: string[];
+  /** Every action at the end of the night (missing in games saved before the replay). `chosen` is what the player
+   *  picked; `targets` is where it landed after a Transporter or Witch. `live` false: it was cancelled, see `why`. */
+  acts?: ReportAct[];
 }
+export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
