@@ -238,6 +238,16 @@ const vote = (s: any, ballots: Record<string, string>) => { for (const [v, t] of
 const SIX = ["godfather", "villager", "doctor", "villager", "villager", "villager"];
 
 describe("replay: each day's votes and deaths", () => {
+  test("day: a vote spread over many players names the top five, and the voter lines still name everyone", () => {
+    const s = toDay(["godfather", ...Array(9).fill("villager")]);
+    E.openVote(s, s.players.map((p: any) => p.id));
+    vote(s, Object.fromEntries(NAMES.map((v, i) => [v, NAMES[(i + 1) % 10]]))); // ten players, one vote each
+    E.confirmVote(s); ended(s);
+    const lines = day(s, 1).lines;
+    expect(lines[0].text).toMatch(/^Vote: (\S+ 1, ){5}and 5 more\.$/);
+    expect(lines.filter((l: any) => l.detail)).toHaveLength(10);
+  });
+
   test("day: plurality vote with ballots, then the execution", () => {
     const s = toDay(SIX);
     E.openVote(s, [id(s, "Aman"), id(s, "Dev")]);
