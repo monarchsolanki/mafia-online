@@ -1,5 +1,6 @@
+import type { ReplayStep } from "@/lib/engine/engine";
+
 // The screen owns the timer. All timestamps here use its local millisecond clock.
-type ReplayStep = { lines: { detail?: boolean }[] };
 
 export interface TvControl {
   rev: number;

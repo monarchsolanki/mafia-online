@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
-import E from "@/lib/engine/engine";
+import E, { type ReplayStep } from "@/lib/engine/engine";
 import { voteMatrix } from "@/lib/client/matrix";
 import { publicView } from "@/lib/client/online";
 import { fitPublicView, jsonBytes, PUBLIC_VIEW_LIMIT } from "@/lib/client/publicFit";
-
-interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
-interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
+import { startClock, stepMs, tick } from "@/lib/client/replayClock";
 
 const bytes = (x: unknown) => Buffer.byteLength(JSON.stringify(x), "utf8");
 
@@ -37,6 +35,36 @@ function longGame(prefix: string, rounds: number) {
   return { ...pv, result: { ...essentials, story: E.story(s), matrix: voteMatrix(s, true) } };
 }
 
+test("a saved player appears in the finished replay even if the vote matrix cannot fit", () => {
+  let s = E.newGame();
+  ["mafia", "doctor", "villager", "villager", "villager", "villager"].forEach((role, i) => {
+    E.addPlayer(s, "Player " + i);
+    E.setRole(s, s.players[i], role);
+  });
+  s.config.noKillN1 = false;
+  E.startGame(s);
+  const [killer, doctor, target] = s.players.map(p => p.id);
+  s.actions.push(
+    { key: "mafia", actor: killer, ab: "kill", targets: [target], opts: {} },
+    { key: doctor, actor: doctor, ab: "heal", targets: [target], opts: {} },
+  );
+  s = E.resolveNight(s);
+  expect(E.replay(s)).toEqual([]);
+  E.endGame(s);
+  const replay = E.replay(s);
+  expect(replay[0].lines).toContainEqual(expect.objectContaining({ tone: "save" }));
+  const pv = publicView(s);
+  const raw = { ...pv, result: { ...pv.result, replay, matrix: { rows: ["x".repeat(PUBLIC_VIEW_LIMIT)] } } };
+  const { result } = fitPublicView(raw);
+  expect(result.matrixOmitted).toBe(true);
+  expect(result.replayShort).toBeUndefined();
+  expect(result.replay).toEqual(replay);
+
+  const clock = tick(startClock(undefined, 0, 0), result.replay, 0);
+  expect(clock).toMatchObject({ stage: "replay", pos: 0 });
+  expect(tick(clock, result.replay, stepMs(replay[0])).stage).toBe("final");
+});
+
 test("count UTF-8 bytes of the serialized view, including escaping", () => {
   const value = { name: '李 "नमस्ते" 🌙\n' };
   expect(jsonBytes(value)).toBe(bytes(value));
@@ -44,6 +72,15 @@ test("count UTF-8 bytes of the serialized view, including escaping", () => {
   expect(PUBLIC_VIEW_LIMIT).toBe(80_000);
   const live = { phase: "night", players: [value], result: undefined };
   expect(fitPublicView(live, bytes(live))).toBe(live);
+});
+
+test("oversized live views pass through without adding a result", () => {
+  const live = { phase: "night", players: [{ name: "Riya" }] };
+  const limit = bytes(live) - 1;
+  expect(fitPublicView(live, limit)).toBe(live);
+  expect(live).not.toHaveProperty("result");
+  const pending = { ...live, result: undefined };
+  expect(fitPublicView(pending, limit)).toBe(pending);
 });
 
 test.each([
@@ -115,5 +152,7 @@ test("an oversized story cannot block essential results, and an impossible limit
   const required = { phase: "ended", players: [], result: { reason: "Nobody survived" } };
   const raw = { ...required, result: { ...required.result, story: { chapters: ["x".repeat(500)] } } };
   expect(fitPublicView(raw, bytes(required))).toEqual(required);
-  expect(() => fitPublicView(required, bytes(required) - 1)).toThrow(RangeError);
+  expect(() => fitPublicView(required, bytes(required) - 1)).toThrow(
+    new RangeError("The results are too big to send to the phones and TV."),
+  );
 });

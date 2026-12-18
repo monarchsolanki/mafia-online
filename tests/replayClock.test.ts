@@ -1,8 +1,6 @@
+import type { ReplayLine, ReplayStep } from "@/lib/engine/engine";
 import { expect, test } from "vitest";
 import { applyControl, introMs, revealEnds, startClock, stepMs, tick, type TvControl } from "@/lib/client/replayClock";
-
-interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
-interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
 
 const line: ReplayLine = { text: "Nobody died.", tone: "quiet" };
 const steps: ReplayStep[] = [1, 2, 3, 4].map(n => ({ key: "N" + n, label: "Night " + n, lines: [line] }));

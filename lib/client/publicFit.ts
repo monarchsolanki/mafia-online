@@ -1,3 +1,5 @@
+import type { ReplayStep } from "@/lib/engine/engine";
+
 // The server measures the whole UTF-8 JSON payload, including any omission flags.
 export const PUBLIC_VIEW_LIMIT = 80_000;
 const encoder = new TextEncoder();
@@ -6,11 +8,10 @@ export function jsonBytes(x: unknown): number {
   return encoder.encode(JSON.stringify(x)).byteLength;
 }
 
-type ReplayStep = { lines: { detail?: boolean }[] };
-
 /** Shrink only the copy sent to the room. The host may still be displaying the full steps. */
-export function fitPublicView<T extends { result?: any }>(pv: T, limit = PUBLIC_VIEW_LIMIT): T {
-  if (jsonBytes(pv) <= limit) return pv;
+export function fitPublicView<T extends object>(pv: T & { result?: any }, limit = PUBLIC_VIEW_LIMIT): T {
+  // Live games have no optional end-of-game data. Leave those checks to the room.
+  if (!pv.result || jsonBytes(pv) <= limit) return pv;
 
   const result = { ...pv.result };
   const view = { ...pv, result };
@@ -56,5 +57,5 @@ export function fitPublicView<T extends { result?: any }>(pv: T, limit = PUBLIC_
     delete result.story;
     if (jsonBytes(view) <= limit) return view;
   }
-  throw new RangeError("The required public game results exceed the room size limit.");
+  throw new RangeError("The results are too big to send to the phones and TV.");
 }
