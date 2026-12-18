@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { ReplayLine, ReplayStep } from "@/lib/engine/engine";
 import { Icon } from "@/components/ui/Icon";
 
-const TONE_ICON: Record<ReplayLine["tone"], string> = {
+export const TONE_ICON: Record<ReplayLine["tone"], string> = {
   attack: "dagger", protect: "shield", act: "spiral", check: "search", block: "ban",
   change: "refresh", death: "skull", save: "heart", quiet: "candle", vote: "gavel",
 };
