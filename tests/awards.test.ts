@@ -89,3 +89,17 @@ test("pass awards to the next eligible player, cap at five and allow MVP twice",
     ["MVP",[b]], ["Lucky survivor",[b]], ["Lifesaver",[c]], ["Sharp eye",[d]], ["Public enemy",[a]],
   ]);
 });
+
+test("MVP explains the scoring actions without counting execution ballots as kills", () => {
+  const s = finished();
+  const [a,b] = s.players.map(p => p.id);
+  expect(E.awards(s)[0].why).toBe("survived to the end");
+  Object.assign(s.reports, { 1: { visits: [], messages: Array(3).fill({ to: b, tag: "result" }), saves: [] } });
+  expect(E.awards(s)[0].why).toBe("3 checks");
+  Object.assign(s, { deaths: [
+    { killers: [a] }, { killers: [a] }, { killers: [a], execution: true },
+  ] });
+  s.reports[1].saves.push({ target: b, by: a, how: "heal", cause: "attack" });
+  expect(E.awards(s)[0].why).toBe("2 kills, 1 save");
+  expect(publicView(s).result.awards[0].why).toBe("2 kills, 1 save");
+});

@@ -239,7 +239,7 @@ declare const Engine: {
   teamLabel(p: Player): string;
   playerCard(s: Game, pid: string): PlayerCard;
   dawnAnnouncement(s: Game, n: number): { deaths: { name: string; role: string | null; cleaned?: boolean; cause: string | null }[]; notes: string[] };
-  stats(s: Game): { nights: number; deaths: number; mafiaKills: number; townKills: number; saves: number; investigations: number; executions: number; voteRounds: number; duration: number; mvp: { name: string } | null; mostTargeted: { name: string; n: number } | null; mostKills: { name: string; n: number } | null };
+  stats(s: Game): { nights: number; deaths: number; mafiaKills: number; townKills: number; saves: number; investigations: number; executions: number; voteRounds: number; duration: number; mvp: { id: string; name: string; score: number; why: string } | null; mostTargeted: { name: string; n: number } | null; mostKills: { name: string; n: number } | null };
   makeCustomRole(d: Record<string, any>): Role;
   addCustomRole(s: Game, r: Role): void;
   historyText(s: Game): string;
