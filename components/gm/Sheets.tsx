@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { RoleSheet, CustomRoleSheet } from "./Roles";
 import { OnlinePanel, ChatLog, Qr } from "./OnlinePanel";
 import { setupLink, type SharedSetup } from "@/lib/client/share";
+import { rivalries } from "@/lib/client/rivalries";
 import { groupStats } from "@/lib/client/stats";
 import { playedHistory } from "@/lib/client/history";
 import { fxChips } from "./Players";
@@ -432,10 +433,13 @@ function DeleteGame({ id, name }: { id: string; name: string }) {
 }
 
 function GroupStatsSheet() {
-  const g = groupStats(playedHistory()); const pct = (a: number) => (g.games ? Math.round((a / g.games) * 100) : 0);
+  const history = playedHistory();
+  const facts = rivalries(history);
+  const g = groupStats(history); const pct = (a: number) => (g.games ? Math.round((a / g.games) * 100) : 0);
   const best = (p: (typeof g.players)[number]) => { const e = Object.entries(p.byRole).filter(([, v]) => v.wins).sort((a, b) => b[1].wins - a[1].wins || b[1].games - a[1].games)[0]; return e ? `best as ${(E.getRole(A.s, e[0]) || { name: e[0] }).name} (${e[1].wins} of ${e[1].games})` : ""; };
   return (<>
     <Head title="Your group" icon="users" />
+    <p className="small muted">Finished games on this phone and in your signed-in account.</p>
     {!g.games ? <p className="muted">Finish a game and it shows up here: who wins, with which side, and how often.</p> : <>
       <div className="stats">
         <div className="stat"><b className="num">{g.games}</b><span>Games</span></div>
@@ -443,6 +447,19 @@ function GroupStatsSheet() {
         <div className="stat"><b className="num">{pct(g.factions.mafia)}%</b><span className="team mafia">Mafia won</span></div>
         {(g.factions.neutral + g.factions.draw) > 0 && <div className="stat"><b className="num">{pct(g.factions.neutral + g.factions.draw)}%</b><span className="team neutral">Other</span></div>}
       </div>
+      {facts.length > 0 && (
+        <section className="section">
+          <h3 className="title">Rivalries</h3>
+          <div className="list">
+            {facts.map(fact => (
+              <div key={fact.kind} className="li">
+                <div className="grow"><b>{fact.label}</b><span>{fact.text}</span></div>
+              </div>
+            ))}
+          </div>
+          <p className="small muted">Vote and elimination totals only include games that recorded them.</p>
+        </section>
+      )}
       {g.highlights.length > 0 && <div className="stack" style={{ marginTop: 16, gap: 8 }}>{g.highlights.map((h, i) => <p key={i} className="note"><Icon name="star" size="sm" /><span>{h}</span></p>)}</div>}
       <h3 className="label" style={{ marginTop: 20 }}>Players</h3>
       <div className="list" style={{ marginTop: 4 }}>
