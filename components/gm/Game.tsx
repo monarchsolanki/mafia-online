@@ -1,4 +1,5 @@
 "use client";
+import { Awards } from "@/components/ui/Awards";
 import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
 import type { NightStep } from "@/lib/engine/engine";
@@ -511,6 +512,7 @@ function Ended() {
       <h2 className="title">Winners</h2>
       <div className="row" style={{ marginTop: 10, gap: 6 }}>{r.winners.length ? r.winners.map(w => <span key={w.id} className="chip solid">{E.pname(s, w.id)} · {w.why}</span>) : <span className="muted">Nobody won.</span>}</div>
     </section>
+    <Awards awards={E.awards(s)} />
     <VoteMatrix m={voteMatrix(s, true)} title="How the town voted" />
     <section className="section">
       <h2 className="title">Every role, revealed</h2>

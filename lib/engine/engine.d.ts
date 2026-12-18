@@ -126,6 +126,7 @@ export interface PlayerCard {
 }
 
 export interface PlayedGame { id?: string; at?: number; n?: number; roles: Record<string, number>; liked?: number; saved?: boolean; result?: { faction: string; players?: [string, string, number, number][] } }
+export interface Award { id: string; title: string; ids: string[]; names: string[]; why: string }
 export interface GameStory { headline: string; reason: string; faction: string; winners: string[]; players: number; nights: number; chapters: { label: string; lines: string[] }[]; highlights: string[] }
 export interface Twist { add: string; remove: string; addName: string; removeName: string; short: string; why: string; balance: { score: number; label: string; fair: boolean } }
 
@@ -161,6 +162,7 @@ declare const Engine: {
   ghostSet(s: Game, id: string, used: boolean): Game;
   toldRole(s: Game, rec: Death): string | null;
   isInvestigator(s: Game, p: Player): boolean;
+  awards(s: Game): Award[];
   story(s: Game): GameStory | null;
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
