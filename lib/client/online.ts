@@ -6,6 +6,7 @@ import { voteMatrix } from "./matrix";
 import type { Game, Player } from "@/lib/engine/engine";
 import { A, LS, emit, save, toast } from "./store";
 import { sheetPath } from "./rolesheet";
+import { fitPublicView } from "./publicFit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const OKEY = "omerta.online.v1";
@@ -70,7 +71,9 @@ export function publicView(s: Game): any {
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
     roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), awards: E.awards(s), matrix: voteMatrix(s, true),
     replay: E.replay(s), replayTv: replayTvOf(s) };
-  return pv;
+  // A long game's results can outgrow the room's limit: trim the copy that phones and the TV get, and say so there.
+  // The host's own end screen reads the game directly, so it keeps every detail.
+  return fitPublicView(pv);
 }
 /* ---------- night choices and the faction chat, as each phone may see them ---------- */
 export const phoneMode = (s: Game): "off" | "mafia" | "all" => (["mafia", "all"].includes(s.config.phoneActions) ? s.config.phoneActions : "off");

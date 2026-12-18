@@ -387,6 +387,28 @@ describe("the replay on phones and the TV", () => {
     expect(A.s.replayTv).toBeUndefined();
   });
 
+  test("a long 40-player game is trimmed to fit the room's 80,000-byte limit, and says so", () => {
+    const s: any = E.newGame();
+    for (let i = 0; i < 40; i++) E.addPlayer(s, "अनन्या" + "क".repeat(16) + i); // 24 characters, about 70 bytes each
+    const ids = s.players.map((p: any) => p.id);
+    s.players.forEach((p: any, i: number) => E.setRole(s, p, i < 6 ? "mafioso" : "villager"));
+    s.initialRoles = s.players.map((p: any) => ({ id: p.id, roleId: p.roleId, team: p.team }));
+    E.startGame(s);
+    // Ten days of three revotes each, with every player voting
+    for (let d = 1; d <= 10; d++) for (let round = 1; round <= 3; round++) {
+      const votes: Record<string, string> = {}, totals: Record<string, number> = {};
+      ids.forEach((v: string, i: number) => { const t = ids[(i * 7 + d + round) % 40]; votes[v] = t; totals[t] = (totals[t] || 0) + 1; });
+      s.votes.push({ day: d, round, votes, totals, result: { type: "revote", reason: "A tie." } });
+    }
+    s.night = s.day = 10;
+    E.endGame(s);
+    const pv = publicView(s);
+    expect(Buffer.byteLength(JSON.stringify(pv))).toBeLessThanOrEqual(80_000);
+    expect(pv.result.replayShort).toBe(true);
+    expect(pv.result.winners).toBeDefined();
+    expect(E.replay(s).some((st: any) => st.lines.some((l: any) => l.detail))).toBe(true); // the host keeps every detail
+  });
+
   test("a rematch has no replay and no TV control", () => {
     A.s = ended(game(SIX)); A.hist = [];
     host.replayTvStep(1);
