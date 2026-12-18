@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
 import type { NightStep } from "@/lib/engine/engine";
 import { A, emit, undo, P, role, plural, fmtDur, teamName, toast } from "@/lib/client/store";
-import { Online, phoneMode } from "@/lib/client/online";
+import { Online, phoneMode, replayTvOf } from "@/lib/client/online";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
 import { StoryShare } from "@/components/fx/StoryShare";
+import { ReplaySteps, ReplayTvRemote } from "@/components/ui/Replay";
 import { BallotClock } from "@/components/fx/VoteDrama";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
@@ -503,6 +504,9 @@ function Ended() {
     </section>
     <Rate />
     {(() => { const st = E.story(s); return st ? <StoryShare story={st} onToast={toast} /> : null; })()}
+    <ReplaySteps steps={E.replay(s)}>
+      {Online.room && (() => { const tv = replayTvOf(s); return <ReplayTvRemote playing={tv.playing} done={tv.done} onPlay={act.replayTvPlay} onStep={act.replayTvStep} onSkip={act.replayTvSkip} />; })()}
+    </ReplaySteps>
     <div className="stack" style={{ marginTop: 18 }}>
       <button className="btn block primary" onClick={act.rematch}><Icon name="dice" />Rematch with new roles</button>
       <button className="btn block" onClick={act.playAgain}><Icon name="refresh" />Play again with these players</button>
