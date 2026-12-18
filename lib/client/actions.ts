@@ -1,7 +1,7 @@
 "use client";
 // Everything the Game Master can do. Each function is the old app's handler, unchanged in behaviour.
 import E from "@/lib/engine/engine";
-import { recordPlayed, playedHistory, rateGame, recordResult } from "./history";
+import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from "./history";
 import type { Game, NightStep } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
@@ -245,7 +245,8 @@ export function manualRole(pid: string, v: string) {
     } else { p.roleId = v; p.lock = true; }
   });
 }
-export function deal() { cmd("Deal roles", s => { E.assignRoles(s); s.setup.dealt = true; s.setup.revealed = false; }); A.ui.showAssign = false; A.ui.peek = {}; Sound.confirm(); emit(); }
+function dealHistory(s: Game) { return s.config.fairDeal === false ? undefined : recentRoles(); }
+export function deal() { cmd("Deal roles", s => { E.assignRoles(s, dealHistory(s)); s.setup.dealt = true; s.setup.revealed = false; }); A.ui.showAssign = false; A.ui.peek = {}; Sound.confirm(); emit(); }
 /** Move a Drunk card from one player to another (or put it on someone). */
 export function moveDrunk(from: string | null, to: string) {
   if (!to || from === to) return;
@@ -586,7 +587,7 @@ export function playAgain() {
 }
 export function rematch() {
   confirmSheet({ title: "Rematch with new roles?", body: "Same players and role list, and a new random deal. Everyone sees their new role, then Night 1 begins.", ok: "Rematch", onOk: () => {
-    if (!cmd("Rematch", s => E.restartGame(s, "reshuffle"))) return; // a new game: the finished one stays in the group's history
+    if (!cmd("Rematch", s => E.restartGame(s, "reshuffle", dealHistory(s)))) return; // a new game: the finished one stays in the group's history
     resetUi(); Object.assign(A.ui, { view: "command", setupStep: 4 }); top0(); emit();
   } });
 }
@@ -597,7 +598,7 @@ export function restartSame() {
 }
 export function restartReshuffle() {
   confirmSheet({ title: "Reshuffle and restart?", body: "Same players and role list, but everyone gets a new secret role. The game goes to the reveal so each player can see their new card. You can undo this.", ok: "Reshuffle and restart", danger: true, onOk: () => {
-    if (!cmd("Reshuffle and restart", s => E.restartGame(s, "reshuffle"))) return;
+    if (!cmd("Reshuffle and restart", s => E.restartGame(s, "reshuffle", dealHistory(s)))) return;
     resetUi(); Object.assign(A.ui, { view: "command", setupStep: 4 }); top0(); emit(); } });
 }
 export function restartSetup() {

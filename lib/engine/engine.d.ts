@@ -177,7 +177,7 @@ declare const Engine: {
   pname(s: Game, id: string): string;
   setRole(s: Game, p: Player, roleId: string, opt?: { keepTeam?: boolean; keepMeta?: boolean }): void;
   poolList(pool: Record<string, number>): string[];
-  assignRoles(s: Game): void;
+  assignRoles(s: Game, history?: ReadonlyMap<string, readonly string[]>): void;
   finalizeAssignment(s: Game): void;
   balanceOf(s: Game | null, pool: Record<string, number>): { score: number; label: string; counts: { town: number; mafia: number; neutral: number }; n: number; fair: boolean };
   recommend(n: number, style?: string, seed?: number, s?: Game | null, history?: PlayedGame[] | null): { pool: Record<string, number>; balance: any; seats: any; note?: string; tuned?: string };
@@ -257,7 +257,7 @@ declare const Engine: {
   possibleRoles(s: Game, decoys: number): { id: string; name: string; team: Team; short: string; icon: string; decoy: boolean }[];
   stalemate(s: Game): { quietNights: number } | null;
   ackStalemate(s: Game): Game;
-  restartGame(s: Game, mode: "same" | "reshuffle" | "setup"): Game;
+  restartGame(s: Game, mode: "same" | "reshuffle" | "setup", history?: ReadonlyMap<string, readonly string[]>): Game;
   describeAction(s: Game, a: Action): string;
   previewResult(s: Game, act: Action): { messages: string[]; about: string | null; pointed: string | null; roles: RoleRef[] | null; subject: string | null; exact: "is" | "was" | null; note: string | null; blocked: string | null };
 };

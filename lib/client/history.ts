@@ -36,6 +36,22 @@ export function rateGame(s: Game, liked: number) {
   if (h) h.liked = liked; else list.unshift({ id: s.id, at: s.startedAt || Date.now(), n: s.players.length, roles: rolesOf(s), liked, result: resultOf(s) });
   LS.set(HKEY, list.slice(0, 60));
 }
+// playedHistory is newest first. Missing results include unfinished and forced games.
+export function recentRoles(games: Played[] = playedHistory()) {
+  const history = new Map<string, string[]>();
+  for (const game of games) {
+    const players = game.result?.players || [];
+    for (const [i, [name, role]] of players.entries()) {
+      const key = name.trim().toLowerCase();
+      if (!key || players.some(([other], j) => other.trim().toLowerCase() === key && j !== i)) continue;
+      const roles = history.get(key) || [];
+      if (roles.length < 3) roles.push(role);
+      history.set(key, roles);
+    }
+  }
+  return history;
+}
+
 /** Recent games, newest first, from this device and the account. */
 export function playedHistory(): Played[] {
   const byId = new Map<string, Played>();
