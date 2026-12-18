@@ -228,3 +228,75 @@ describe("vote matrix", () => {
     expect(row("Riya").cells[1]).toEqual({ text: "Innocent", hit: false });
   });
 });
+
+describe("trial resolution safeguards", () => {
+  test.each(["host", "random", "revote"])("a tied vote falls short of a required majority even with %s", voteTie => {
+    const s = dayOne(ROLES, { voteMode: "trial", voteThreshold: "majority", voteTie });
+    const accused = P(s, "Aman");
+    E.openTrial(s, accused.id);
+    E.castVote(s, P(s, "Kabir").id, "guilty");
+    E.castVote(s, P(s, "Dev").id, "innocent");
+    expect(E.tally(s).result).toMatchObject({ type: "none", acquit: true });
+    E.confirmVote(s, "guilty");
+    expect(accused.alive).toBe(true);
+    expect(s.dayState.open).toBe(false);
+  });
+
+  test("a tie with no majority rule still goes to the tie rule", () => {
+    const s = dayOne(ROLES, { voteMode: "trial", voteThreshold: "plurality", voteTie: "host" });
+    E.openTrial(s, P(s, "Aman").id);
+    E.castVote(s, P(s, "Kabir").id, "guilty");
+    E.castVote(s, P(s, "Dev").id, "innocent");
+    expect(E.tally(s).result.type).toBe("host");
+  });
+
+  test("a true guilty majority still executes", () => {
+    const s = dayOne(ROLES, { voteMode: "trial", voteThreshold: "majority", voteTie: "host" });
+    const accused = P(s, "Aman");
+    E.openTrial(s, accused.id);
+    for (const n of ["Riya", "Kabir", "Dev", "Isha"]) E.castVote(s, P(s, n).id, "guilty");
+    E.castVote(s, P(s, "Neha").id, "innocent");
+    E.confirmVote(s);
+    expect(accused.alive).toBe(false);
+  });
+
+  test("a manual acquittal spends the revealed Mayor's bonus only if they voted", () => {
+    const s = dayOne(["mayor", ...ROLES.slice(1)], { voteMode: "trial", mayorOnce: true });
+    const mayor = P(s, "Aman");
+    mayor.fx.revealed = true;
+    E.openTrial(s, P(s, "Kabir").id);
+    E.verdict(s, "innocent");
+    expect(E.voteWeight(s, mayor)).toBeGreaterThan(1);
+    E.openTrial(s, P(s, "Dev").id);
+    E.castVote(s, mayor.id, "innocent");
+    E.verdict(s, "innocent");
+    expect(E.voteWeight(s, mayor)).toBe(1);
+  });
+
+  test("a second confirmation cannot execute a spared Prince", () => {
+    const s = dayOne(["prince", ...ROLES.slice(1)], { voteMode: "trial" });
+    const prince = P(s, "Aman");
+    E.openTrial(s, prince.id);
+    E.castVote(s, P(s, "Kabir").id, "guilty");
+    E.confirmVote(s);
+    expect(s.dayState.result.spared).toBe(true);
+    E.confirmVote(s);
+    E.verdict(s, "guilty");
+    expect(prince.alive).toBe(true);
+    expect(s.votes).toHaveLength(1);
+    expect(s.executions).toBe(1);
+  });
+
+  test("once the day's vote is settled, naming someone executes nobody", () => {
+    const s = dayOne(["prince", ...ROLES.slice(1)], { voteMode: "trial" });
+    const prince = P(s, "Aman");
+    E.openTrial(s, prince.id);
+    E.castVote(s, P(s, "Kabir").id, "guilty");
+    E.confirmVote(s);
+    E.quickExecute(s, prince.id);
+    E.quickExecute(s, P(s, "Riya").id);
+    expect(prince.alive).toBe(true);
+    expect(P(s, "Riya").alive).toBe(true);
+    expect(s.executions).toBe(1);
+  });
+});
