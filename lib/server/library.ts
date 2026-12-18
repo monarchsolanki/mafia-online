@@ -12,8 +12,8 @@ const LIMITS: Record<Kind, { count: number; bytes: number }> = {
   role: { count: 100, bytes: 32_000 },
   game: { count: 60, bytes: 1_500_000 },
 };
-// Finished games can have up to 870 directed vote pairs at a 30-player table.
-const META_BYTES = 4_000, GAME_META_BYTES = 16_000;
+// Finished games can have up to 1,560 directed vote pairs at a 40-player table.
+const META_BYTES = 4_000, GAME_META_BYTES = 24_000;
 const size = (o: unknown) => Buffer.byteLength(JSON.stringify(o ?? null));
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 

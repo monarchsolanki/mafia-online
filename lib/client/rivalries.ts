@@ -67,7 +67,8 @@ export function rivalries(history: Entry[], roster?: string[]): Fact[] {
   const leaders = new Map<Kind, Fact>();
   function consider(kind: Kind, label: string, count: number, sample: number, text: string) {
     const prev = leaders.get(kind);
-    if (!count || (prev && (prev.count > count || (prev.count === count && prev.games >= sample)))) return;
+    // Equal totals favor the higher rate per shared game.
+    if (!count || (prev && (prev.count > count || (prev.count === count && prev.games <= sample)))) return;
     leaders.set(kind, { kind, label, count, games: sample, text });
   }
   for (const p of pairs.values()) {

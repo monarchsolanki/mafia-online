@@ -24,6 +24,7 @@ const old: GameResult = { faction: "town", players: [
 
 test("older games count for duos and shared games, never as zero-event samples", () => {
   const s = game(["Aman", "Riya", "New"]);
+  s.players[2].team = "neutral"; // The independent win does not create a second duo.
   const [a,b] = s.players.map(p => p.id);
   s.votes.push({ votes: { [a]:b } });
   const rows = rivalries([{result:finish(s)}, {result:old}, {}]);
@@ -78,16 +79,46 @@ test("winning teammates reflect conversions, not an independent who also won", (
   expect(resultOf(s)?.winningTeam).toEqual([0,1]);
 });
 
-test("30-player results with all 870 vote pairs fit the host library and round trip", async () => {
-  const s = game(Array.from({length:30}, (_,i) => "Player " + i));
-  for (let offset = 1; offset < 30; offset++) {
-    s.votes.push({votes:Object.fromEntries(s.players.map((p,i) => [p.id, s.players[(i+offset)%30].id]))});
+test("best duo prefers the better record on equal wins in either order", () => {
+  const games = (a: string, b: string, total: number) => Array.from({ length: total }, (_, i) => {
+    const won = i < 3 ? 1 : 0;
+    const result: GameResult = {
+      faction: won ? "town" : "mafia",
+      players: [[a, "villager", won, 1], [b, "villager", won, 1]],
+      winningTeam: won ? [0, 1] : [],
+      votesAgainst: won ? [[0, 1, 1]] : [],
+      eliminations: won ? [[1, 0, 1]] : [],
+    };
+    return { result };
+  });
+  const unbeaten = games("Aman", "Riya", 3), longer = games("Kabir", "Dev", 10);
+  for (const history of [[...unbeaten, ...longer], [...longer, ...unbeaten]]) {
+    const rows = rivalries(history);
+    expect(rows.find(r => r.kind === "duo")?.text).toContain("Aman and Riya");
+    for (const kind of ["duo", "votes", "eliminations"]) {
+      expect(rows.find(r => r.kind === kind)).toMatchObject({ count: 3, games: 3 });
+    }
+    expect(rows.find(r => r.kind === "together")?.count).toBe(10);
+  }
+});
+
+test("40-player game with ten votes per directed pair round trips through the library", async () => {
+  const names = Array.from({length:40}, (_,i) => "Player " + i);
+  const s = game(names);
+  for (let offset = 1; offset < names.length; offset++) {
+    const votes = Object.fromEntries(s.players.map((p,i) => [p.id, s.players[(i+offset)%names.length].id]));
+    for (let round = 1; round <= 10; round++) s.votes.push({ votes, round, day: offset });
   }
   const result = finish(s);
-  expect(result.votesAgainst).toHaveLength(870);
+  expect(result.votesAgainst).toHaveLength(1560);
+  expect(result.votesAgainst!.every(pair => pair[2] === 10)).toBe(true);
+  const meta = {
+    phase: s.phase, night: 39, day: 39, players: names.length, alive: names.length, names: names.slice(0,5),
+    line: "Town win", faction: result.faction, gid: s.id, startedAt: s.startedAt, roles: { mafia: 1, villager: 39 }, result,
+  };
   const store = memoryStore(), host = {id:"test",username:"test",displayName:"Test"};
-  await saveItem(store,host,{kind:"game",name:"Long game",meta:{result},data:s});
-  expect((await listItems(store,host))[0].meta.result).toEqual(result);
+  await saveItem(store,host,{kind:"game",name:"Long game",meta,data:s});
+  expect((await listItems(store,host))[0].meta).toEqual(meta);
   await expect(saveItem(store,host,{kind:"group",name:"Large",meta:{junk:"x".repeat(4000)}})).rejects.toMatchObject({status:413});
-  await expect(saveItem(store,host,{kind:"game",name:"Huge",meta:{junk:"x".repeat(16000)}})).rejects.toMatchObject({status:413});
+  await expect(saveItem(store,host,{kind:"game",name:"Huge",meta:{junk:"x".repeat(24000)}})).rejects.toMatchObject({status:413});
 });
