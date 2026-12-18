@@ -74,6 +74,10 @@ export interface Report {
    *  picked; `targets` is where it landed after a Transporter or Witch. `live` false: it was cancelled, see `why`. */
   acts?: ReportAct[];
 }
+/** One line of the after-game replay. `detail` lines (who voted for whom) are smaller, and dropped first when space runs out. */
+export interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
+/** One night or day of the replay: key "N1" or "D1", label "Night 1" or "Day 1". */
+export interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
 export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
@@ -168,6 +172,8 @@ declare const Engine: {
   isInvestigator(s: Game, p: Player): boolean;
   awards(s: Game): Award[];
   story(s: Game): GameStory | null;
+  /** What really happened, night by night and day by day. Empty until the game has ended with a result. */
+  replay(s: Game): ReplayStep[];
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
   setDrunk(s: Game, pid: string, on: boolean): Game;
