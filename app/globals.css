@@ -542,7 +542,7 @@ figure.ans-card figcaption b { font-size: 1.5rem; font-weight: 720; letter-spaci
 /* the TV canvas (components/stage/TvFit.tsx): one 1920 × 1080 layout, zoomed to the screen; nothing scrolls, a part that would
    run off the bottom shrinks instead */
 .tv-fitwrap { position: fixed; inset: 0; overflow: hidden; background: var(--ground); }
-.tv-canvas { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.tv-canvas { min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .tv-canvas .tv-main { min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: stretch; }
 .tv-canvas .tv-main.tv-solo { grid-template-columns: minmax(0, 1fr); }
 .tv-shrink { position: relative; height: 100%; min-height: 0; min-width: 0; overflow: hidden; }
@@ -824,3 +824,9 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 .brain.k-say .brain-text { font-weight: 560; }
 .brain.k-you { background: transparent; border: 1.5px dashed color-mix(in oklab, var(--ink-2) 55%, transparent); }
 .brain-acts { margin-top: 14px; }
+
+.tv-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; margin-top: 24px; }
+.tv-awards > div { padding: 18px; border: 1px solid var(--ink-2); border-radius: 16px; overflow-wrap: anywhere; font-size: 21px; color: var(--ink-2); }
+.tv-awards b { display: block; font-size: 28px; line-height: 1.1; margin: 6px 0; color: var(--ink); }
+/* Leave room for two rows of eight revealed roles and the award cards. */
+.tv-canvas .tv-end .tv-grid { grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); }

@@ -1,5 +1,6 @@
 "use client";
 // A player's own phone. It sees ONLY this player's slice of the game, fetched with this phone's secret seat token.
+import { Awards } from "@/components/ui/Awards";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { Icon } from "@/components/ui/Icon";
@@ -510,6 +511,7 @@ function Ended({ r }: { r: any }) {
         <h1 className="mega phase-title">{r.factionName} {r.faction === "draw" || String(r.faction).startsWith("solo:") ? "wins" : "win"}.</h1>
         <p className="lead" style={{ marginTop: 14 }}>{r.reason}</p>
       </section>
+      <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
       <section className="section">
         <h2 className="title">Winners</h2>
