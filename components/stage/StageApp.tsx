@@ -4,7 +4,7 @@
 // (typed with a TV remote at /tv). Laid out on a 1920 × 1080 canvas and scaled to the screen, from a 960 × 540 TV browser to 4K.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { TvAwards } from "@/components/ui/Awards";
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { Icon } from "@/components/ui/Icon";
@@ -13,6 +13,8 @@ import { Sound, soundSetup } from "@/lib/client/sound";
 import { Voice } from "@/lib/client/voice";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
+import { TvReplay } from "./TvReplay";
+import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -122,20 +124,53 @@ function Card({ art, name, role, line, photos, still, size = "md", dead, won, i 
 
 const TEAMS: [string, string, (t: string) => boolean][] = [["Town", "town", t => t === "town"], ["Mafia", "mafia", t => t === "mafia"], ["Others", "neutral", t => t !== "town" && t !== "mafia"]];
 
+// Mounted only while the game has a result. A rematch discards the clock, including any Skip.
+function EndScreen({ r, photos }: { r: any; photos: Photos }) {
+  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const cards = r.roles?.length ?? 0;
+  const [clock, setClock] = useState(() => startClock(r.replayTv, Date.now(), introMs(cards, r.awards?.length ?? 0, reduced)));
+
+  useEffect(() => {
+    if (!r.replayTv) return;
+    const now = Date.now();
+    setClock(c => applyControl(c, r.replayTv, r.replay ?? [], now));
+  }, [r]);
+
+  const advance = useEffectEvent(() => {
+    const now = Date.now();
+    setClock(c => tick(c, r.replay ?? [], now));
+  });
+  useEffect(() => {
+    if (clock.stage === "final") return;
+    const timer = setInterval(advance, 250);
+    return () => clearInterval(timer);
+  }, [clock.stage]);
+
+  const step = r.replay?.[clock.pos];
+  if (clock.stage === "replay" && step) {
+    return <TvReplay key={step.key} step={step} pos={clock.pos} total={r.replay.length} short={r.replayShort} playing={clock.playing} />;
+  }
+
+  const reveal = clock.stage === "intro" && !reduced;
+  const won = new Set((r.winners || []).map((w: any) => w.name));
+  return (
+    <section className={reveal ? "tv-end revealing" : "tv-end"} style={{ "--award-delay": `${revealEnds(cards, reduced)}ms` } as CSSProperties}>
+      <p className="tv-kicker">The game is over</p>
+      <h1 className={reveal ? "tv-big phase-title" : "tv-big"}>{r.factionName} win.</h1>
+      {r.reason && <p className="tv-lead">{r.reason}</p>}
+      <div className="tv-grid">{(r.roles || []).map((p: any, i: number) => (
+        <Card key={p.name + i} i={reveal ? i : undefined} art={p.art} name={p.name} role={`${p.role}${p.drunk ? " · drunk" : ""}`}
+          line={p.alive ? null : "Died"} dead={!p.alive} won={won.has(p.name)} photos={photos} still size="sm" />
+      ))}</div>
+      <TvAwards awards={r.awards} />
+      {r.replayShort && !r.replay?.length && <p className="tv-note">The full replay is on the Game Master’s phone.</p>}
+    </section>
+  );
+}
+
 function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photos; big: boolean }) {
   const join = `${location.origin}/play?room=${T.code}`;
-  if (pv.phase === "ended" && pv.result) {
-    const r = pv.result; const won = new Set((r.winners || []).map((w: any) => w.name));
-    return (
-      <section key="end" className="tv-end">
-        <p className="tv-kicker">The game is over</p>
-        <h1 className="tv-big phase-title">{r.factionName} win.</h1>
-        {r.reason && <p className="tv-lead">{r.reason}</p>}
-        <div className="tv-grid">{(r.roles || []).map((p: any, i: number) => <Card key={p.name + i} i={i} art={p.art} name={p.name} role={`${p.role}${p.drunk ? " · drunk" : ""}`} line={p.alive ? null : "Died"} dead={!p.alive} won={won.has(p.name)} photos={photos} still size="sm" />)}</div>
-        <TvAwards awards={r.awards} />
-      </section>
-    );
-  }
+  if (pv.phase === "ended" && pv.result) return <EndScreen r={pv.result} photos={photos} />;
   if (pv.phase === "night") return (
     <section key={`n${pv.night}`}>
       <h1 className="tv-mega phase-title">Night {pv.night}.</h1>
@@ -273,7 +308,7 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
         </span>
       </header>
       <main className={`tv-main${ended ? " tv-solo" : ""}`}>
-        <Shrink on={big} className="tv-stage"><Main pv={pv} seats={seats} photos={photos} big={big} />{T.err && <p className="tv-note">{T.err}</p>}</Shrink>
+        <Shrink on={big} className="tv-stage" origin={ended ? "top center" : "top left"}><Main pv={pv} seats={seats} photos={photos} big={big} />{T.err && <p className="tv-note">{T.err}</p>}</Shrink>
         {!ended && <Shrink on={big} className="tv-sidebox"><Side pv={pv} seats={seats} photos={photos} /></Shrink>}
       </main>
     </TvCanvas>
