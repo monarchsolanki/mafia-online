@@ -585,9 +585,9 @@ export function playAgain() {
   resetUi(); Object.assign(A.ui, { setupStep: 1, view: "command" }); top0(); emit();
 }
 export function rematch() {
-  confirmSheet({ title: "Rematch — reshuffle and start?", body: "Same players and role list, new random deal. The game starts immediately at Night 1.", ok: "Rematch", onOk: () => {
-    if (!cmd("Rematch", s => { E.restartGame(s, "reshuffle"); E.startGame(s); return s; })) return;
-    resetUi(); Object.assign(A.ui, { view: "command", nightIdx: 0, draft: null }); nightFalls(); top0(); emit();
+  confirmSheet({ title: "Rematch with new roles?", body: "Same players and role list, and a new random deal. Everyone sees their new role, then Night 1 begins.", ok: "Rematch", onOk: () => {
+    if (!cmd("Rematch", s => E.restartGame(s, "reshuffle"))) return; // a new game: the finished one stays in the group's history
+    resetUi(); Object.assign(A.ui, { view: "command", setupStep: 4 }); top0(); emit();
   } });
 }
 export function restartSame() {
