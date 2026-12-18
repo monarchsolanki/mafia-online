@@ -3,6 +3,7 @@
 // the morning news, the vote, the verdict and the winner — never a role that isn't public. Read-only; the room code opens it
 // (typed with a TV remote at /tv). Laid out on a 1920 × 1080 canvas and scaled to the screen, from a 960 × 540 TV browser to 4K.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { TvAwards } from "@/components/ui/Awards";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import QRCode from "qrcode";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
@@ -131,6 +132,7 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
         <h1 className="tv-big phase-title">{r.factionName} win.</h1>
         {r.reason && <p className="tv-lead">{r.reason}</p>}
         <div className="tv-grid">{(r.roles || []).map((p: any, i: number) => <Card key={p.name + i} i={i} art={p.art} name={p.name} role={`${p.role}${p.drunk ? " · drunk" : ""}`} line={p.alive ? null : "Died"} dead={!p.alive} won={won.has(p.name)} photos={photos} still size="sm" />)}</div>
+        <TvAwards awards={r.awards} />
       </section>
     );
   }
