@@ -227,3 +227,122 @@ describe("replay: what happened each night", () => {
     }
   });
 });
+
+const day = (s: any, n: number): any => E.replay(s).find((x: any) => x.key === "D" + n);
+// a quiet Night 1, then Day 1
+function toDay(roles: string[]) { let s = game(roles); s = E.resolveNight(s); E.startDay(s); return s; }
+const vote = (s: any, ballots: Record<string, string>) => { for (const [v, t] of Object.entries(ballots)) E.castVote(s, id(s, v), ["guilty", "innocent", "skip"].includes(t) ? t : id(s, t)); };
+const SIX = ["godfather", "villager", "doctor", "villager", "villager", "villager"];
+
+describe("replay: each day's votes and deaths", () => {
+  test("day: plurality vote with ballots, then the execution", () => {
+    const s = toDay(SIX);
+    E.openVote(s, [id(s, "Aman"), id(s, "Dev")]);
+    vote(s, { Riya: "Aman", Kabir: "Aman", Dev: "Aman", Isha: "Aman", Aman: "Dev", Neha: "Dev" });
+    E.confirmVote(s); ended(s);
+    expect(day(s, 1)).toMatchObject({ key: "D1", label: "Day 1" });
+    expect(day(s, 1).lines).toEqual([
+      { text: "Vote: Aman 4, Dev 2.", tone: "vote" },
+      { text: "Aman: Riya, Kabir, Dev, Isha.", tone: "vote", detail: true },
+      { text: "Dev: Aman, Neha.", tone: "vote", detail: true },
+      { text: "The town executed Aman (Godfather).", tone: "death" },
+    ]);
+  });
+
+  test("day: trial with guilty and innocent voters", () => {
+    const s = toDay(SIX);
+    E.openTrial(s, id(s, "Aman"));
+    vote(s, { Riya: "guilty", Kabir: "guilty", Dev: "guilty", Isha: "guilty", Neha: "innocent" });
+    E.confirmVote(s); ended(s);
+    expect(day(s, 1).lines).toEqual([
+      { text: "Trial of Aman: guilty 4, innocent 1.", tone: "vote" },
+      { text: "Guilty: Riya, Kabir, Dev, Isha. Innocent: Neha.", tone: "vote", detail: true },
+      { text: "The town executed Aman (Godfather).", tone: "death" },
+    ]);
+  });
+
+  test("day: show of hands with no ballots", () => {
+    const s = toDay(SIX);
+    E.quickExecute(s, id(s, "Dev")); ended(s);
+    expect(day(s, 1).lines).toEqual([
+      { text: "By show of hands: Dev.", tone: "vote" },
+      { text: "The town executed Dev (Villager).", tone: "death" },
+    ]);
+  });
+
+  test("day: a guilty verdict by show of hands keeps the phone ballots as ballots, not as names", () => {
+    const s = toDay(SIX);
+    E.openTrial(s, id(s, "Aman"));
+    vote(s, { Riya: "guilty", Kabir: "innocent" });
+    E.verdict(s, "guilty"); ended(s);
+    const lines = day(s, 1).lines;
+    expect(lines[0]).toEqual({ text: "Trial of Aman, by show of hands. Ballots on phones: guilty 1, innocent 1.", tone: "vote" });
+    expect(lines).toContainEqual({ text: "Guilty: Riya. Innocent: Kabir.", tone: "vote", detail: true });
+    expect(lines).toContainEqual({ text: "The town executed Aman (Godfather).", tone: "death" });
+    expect(lines.some((l: any) => /undefined|^Vote|^By show of hands: |^Guilty: \d/.test(l.text))).toBe(false); // never shown as a vote for a player called "guilty"
+  });
+
+  test("day: an innocent verdict by show of hands", () => {
+    const s = toDay(SIX);
+    E.openTrial(s, id(s, "Dev"));
+    E.verdict(s, "innocent"); ended(s);
+    expect(day(s, 1).lines).toEqual([
+      { text: "Trial of Dev, by show of hands.", tone: "vote" },
+      { text: "Dev was found innocent.", tone: "vote" },
+    ]);
+  });
+
+  test("day: the Prince survives", () => {
+    const s = toDay(["godfather", "villager", "doctor", "prince", "villager", "villager"]);
+    E.quickExecute(s, id(s, "Dev")); ended(s);
+    expect(day(s, 1).lines).toEqual([
+      { text: "By show of hands: Dev.", tone: "vote" },
+      { text: "Dev was voted out, but survived as the Prince.", tone: "vote" },
+    ]);
+  });
+
+  test("day: a revote round", () => {
+    const s = toDay(SIX); s.config.voteTie = "revote";
+    E.openVote(s, [id(s, "Aman"), id(s, "Dev")]);
+    vote(s, { Riya: "Aman", Kabir: "Aman", Aman: "Dev", Neha: "Dev" });
+    E.confirmVote(s);
+    vote(s, { Riya: "Aman", Kabir: "Aman", Isha: "Aman", Neha: "Dev" });
+    E.confirmVote(s); ended(s);
+    const t = texts(day(s, 1));
+    expect(t).toContain("Vote: Aman 2, Dev 2.");
+    expect(t).toContain("A tie: vote again.");
+    expect(t).toContain("Vote, round 2: Aman 3, Dev 1.");
+    expect(t[t.length - 1]).toBe("The town executed Aman (Godfather).");
+  });
+
+  test("day: no execution reads the reason, and a skip ballot reads as no execution", () => {
+    const s = toDay(SIX);
+    E.openVote(s, [id(s, "Aman"), id(s, "Dev")]);
+    vote(s, { Riya: "skip", Kabir: "skip", Isha: "skip", Aman: "Dev" });
+    E.confirmVote(s); ended(s);
+    expect(day(s, 1).lines).toEqual([
+      { text: "Vote: no execution 3, Dev 1.", tone: "vote" },
+      { text: "No execution: Riya, Kabir, Isha.", tone: "vote", detail: true },
+      { text: "Dev: Aman.", tone: "vote", detail: true },
+      { text: "The town chose not to execute anyone.", tone: "vote" },
+    ]);
+  });
+
+  test("day: a quiet day", () => {
+    let s = toDay(SIX);
+    E.skipVote(s); E.startNight(s); s = ended(E.resolveNight(s));
+    expect(day(s, 1).lines).toEqual([{ text: "The town argued, and spared everyone.", tone: "quiet" }]);
+  });
+
+  test("a game the Game Master ends during the day says it ended before the vote", () => {
+    const s = ended(toDay(SIX));
+    expect(day(s, 1).lines).toEqual([{ text: "The game ended before the town voted.", tone: "quiet" }]);
+  });
+
+  test("steps interleave Night 1, Day 1, Night 2, and a game that ends at night has no day after it", () => {
+    let s = toDay(SIX);
+    E.skipVote(s); E.startNight(s); s = ended(E.resolveNight(s));
+    expect(s.day).toBe(2);
+    expect(E.replay(s).map((x: any) => x.key)).toEqual(["N1", "D1", "N2"]);
+  });
+});
