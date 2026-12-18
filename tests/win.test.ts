@@ -373,5 +373,5 @@ describe("random whole games", () => {
       }
     }
     expect(ended).toBeGreaterThan(1500);
-  });
+  }, 30_000); // about 5 s on its own: Vitest's 5 s default fails it whenever the machine is busy
 });
