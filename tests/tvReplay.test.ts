@@ -1,8 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { tvResultHeadline } from "@/components/stage/StageApp";
 import { TvReplay } from "@/components/stage/TvReplay";
 import type { ReplayLine } from "@/lib/engine/engine";
+
+test.each([
+  ["draw", "Nobody", "Nobody wins."],
+  ["solo:z", "Zoya", "Zoya wins."],
+  ["solo:a", "Aman the Jester", "Aman the Jester wins."],
+  ["town", "The Town", "The Town win."],
+  ["mafia", "The Mafia", "The Mafia win."],
+])("the TV heading and read-aloud announcement agree for %s", (faction, factionName, expected) => {
+  expect(tvResultHeadline({ faction, factionName })).toBe(expected);
+});
 
 function render(lines: ReplayLine[], short = false, playing = true) {
   const step = { key: "D1", label: "Day 1", lines };

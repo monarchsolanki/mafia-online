@@ -37,6 +37,11 @@ async function api(action: string, query: Record<string, string>) {
 }
 
 /* ---------- what changed, said and heard once ---------- */
+export function tvResultHeadline({ faction, factionName }: { faction: string; factionName: string }): string {
+  const verb = faction === "draw" || String(faction).startsWith("solo:") ? "wins" : "win";
+  return `${factionName} ${verb}.`;
+}
+
 function dawnWords(a: any): string {
   if (a.custom) return `Day ${a.day}. ${a.custom}`;
   if (!a.deaths.length) return `Day ${a.day}. Everyone wakes up. Nobody died last night.`;
@@ -47,7 +52,7 @@ function cue(pv: any) {
   if (sig === T.last) return; const first = !T.last; const prev = T.last.split("|"); T.last = sig;
   if (first) return; // the screen just opened: no fanfare for a state it found
   const say = (t: string) => { if (T.voice) Voice.say(t); };
-  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${pv.result.factionName} win. ${pv.result.reason || ""}`); return; }
+  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
   if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(`Night ${pv.night}. Everyone, close your eyes.`); return; }
   if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
   if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`The town has decided. ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
@@ -157,7 +162,7 @@ function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (sce
   return layout(
     <section className={reveal ? "tv-end revealing" : "tv-end"} style={{ "--award-delay": `${revealEnds(cards, reduced)}ms` } as CSSProperties}>
       <p className="tv-kicker">The game is over</p>
-      <h1 className={reveal ? "tv-big phase-title" : "tv-big"}>{r.factionName} win.</h1>
+      <h1 className={reveal ? "tv-big phase-title" : "tv-big"}>{tvResultHeadline(r)}</h1>
       {r.reason && <p className="tv-lead">{r.reason}</p>}
       <div className="tv-grid">{(r.roles || []).map((p: any, i: number) => (
         <Card key={p.name + i} i={reveal ? i : undefined} art={p.art} name={p.name} role={`${p.role}${p.drunk ? " · drunk" : ""}`}
