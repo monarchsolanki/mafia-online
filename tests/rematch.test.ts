@@ -10,8 +10,9 @@ const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Arjun"];
 const POOL = { godfather: 1, mafia: 1, doctor: 1, police: 1, villager: 3 };
 
 /** A finished game: roles dealt, a night and a day played, someone executed, the game ended. */
-function finished() {
+function finished(handPick = false) {
   let s: any = E.newGame(); NAMES.forEach(n => E.addPlayer(s, n));
+  if (handPick) Object.assign(s.players[0], { roleId: "godfather", lock: true });
   s.setup.pool = { ...POOL }; E.assignRoles(s); s.setup.dealt = true; s.setup.revealed = true;
   E.startGame(s); s = E.resolveNight(s); E.startDay(s);
   E.quickExecute(s, s.players.find((p: any) => p.roleId === "villager").id);
@@ -47,6 +48,34 @@ describe("Rematch", () => {
       expect(A.ui.setupStep).toBe(4);
     }
     expect(changed).toBe(true);
+  });
+
+  test("a publicly revealed hand-picked Godfather can draw any seat's card on rematch", () => {
+    E.setRng(E.seeded(1921));
+    try {
+      const old = finished(true);
+      expect(old.players[0]).toMatchObject({ roleId: "godfather", lock: true });
+      const unlocked = E.clone(old);
+      unlocked.players[0].lock = false;
+      const drawn = new Set();
+      const draw = (game: typeof old, seed: number) => {
+        E.setRng(E.seeded(seed));
+        A.s = game;
+        rematch();
+        return A.s.players.map(p => p.roleId);
+      };
+      for (let i = 0; i < 200; i++) {
+        const seed = (i + 1) * 7919;
+        const baseline = draw(unlocked, seed);
+        const roles = draw(old, seed);
+        expect(roles).toEqual(baseline);
+        drawn.add(roles[0]);
+      }
+      expect(drawn).toEqual(new Set(Object.keys(POOL)));
+      expect(A.s.players[0].lock).toBe(false);
+    } finally {
+      E.setRng(null);
+    }
   });
 
   test("can be undone back to the finished game", () => {
