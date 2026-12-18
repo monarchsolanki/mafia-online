@@ -14,6 +14,9 @@ const rng = (a: number, b: number, f = (x: number) => String(x)) => Array.from({
 const hasMayor = (s: Game) => (s.setup.pool && s.setup.pool.mayor > 0) || s.players.some(p => p.roleId === "mayor") || (s.initialRoles || []).some(r => r.roleId === "mayor");
 type Cfg = [key: string, kind: "bool" | "sel", label: string, desc?: string, opts?: [string | number, string][] | null, show?: (s: Game) => boolean];
 const CFG: [string, Cfg[]][] = [
+  ["Dealing", [
+    ["fairDeal", "bool", "Fair deal", "Dealing stays random, but anyone who was Mafia or a killer in their last games is less likely to be again, and anyone stuck as a Villager is more likely to get a role with a power. Uses games on this phone and your signed-in account."],
+  ]],
   ["Deaths and reveals", [
     ["revealOnDeath", "bool", "Reveal roles on death", "The Janitor can still hide a role."],
     ["showCause", "bool", "Announce the cause of death"],
