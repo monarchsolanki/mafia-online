@@ -65,7 +65,7 @@ export function publicView(s: Game): any {
   if (s.config.shareRoles && s.setup.dealt && s.phase !== "ended") { pv.possible = E.possibleRoles(s, s.setup.decoys || 0).map(r => ({ id: r.id, name: r.name, team: r.team, icon: r.icon, short: r.short })); pv.possibleLink = sheetPath(s); }
   if (s.phase === "ended" && s.result) pv.result = { factionName: s.result.factionName, faction: s.result.faction, reason: s.result.reason,
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
-    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), matrix: voteMatrix(s, true) };
+    roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), awards: E.awards(s), matrix: voteMatrix(s, true) };
   return pv;
 }
 /* ---------- night choices and the faction chat, as each phone may see them ---------- */
