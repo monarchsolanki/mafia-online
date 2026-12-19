@@ -53,10 +53,13 @@ export function fitPublicView<T extends object>(pv: T & { result?: any }, limit 
     if (steps.length) result.replayShort = true;
     if (jsonBytes(view) <= limit) return view;
   }
-  // The night of the game outlasts the replay: first a compact scene, and only after the story, none.
+  // The night of the game outlasts the replay: first a compact scene if it's smaller, and only after the story, none.
   if (result.scene && !result.scene.compact) {
-    result.scene = E.compactScene(result.scene);
-    if (jsonBytes(view) <= limit) return view;
+    const small = E.compactScene(result.scene);
+    if (jsonBytes(small) < jsonBytes(result.scene)) {
+      result.scene = small;
+      if (jsonBytes(view) <= limit) return view;
+    }
   }
   // Even without a replay, a very long story can exceed the remaining space.
   if (result.story) {

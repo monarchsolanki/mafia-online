@@ -409,6 +409,22 @@ describe("making room for the scene", () => {
   });
 });
 
+describe("making room for a scene of lone actors", () => {
+  test("a compact scene that saves nothing is never sent, so the full scene stays until the story has gone", () => {
+    let s = game(TEN);
+    kill(s, "Aman", "Pia"); act(s, "Riya", "heal", "Ravi"); act(s, "Kabir", "block", "Riya"); act(s, "Dev", "inv", "Aman");
+    s = ended(E.resolveNight(s));
+    const pv = publicView(s);
+    expect(pv.result.scene.beats.every((b: any) => b.from.length === 1)).toBe(true);
+    const noReplay = structuredClone(pv);
+    if (noReplay.result.matrix) { delete noReplay.result.matrix; noReplay.result.matrixOmitted = true; }
+    delete noReplay.result.replay; noReplay.result.replayShort = true;
+    const fit: any = fitPublicView(structuredClone(pv), Buffer.byteLength(JSON.stringify(noReplay)) - 1);
+    expect(fit.result.story).toBeUndefined();
+    expect(fit.result.scene).toEqual(pv.result.scene);
+  });
+});
+
 describe("the host chooses another night", () => {
   const twoNights = () => {
     let s = game(TEN);
