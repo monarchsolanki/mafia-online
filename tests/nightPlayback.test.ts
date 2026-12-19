@@ -76,10 +76,28 @@ test("Back or Next during the reveal can't skip the scene when the replay was tr
 test("the accessible caption includes saves and collateral deaths without a check's private answer", () => {
   const night = E.nightScene(fixture, 2)!;
   const guard = frameAt(night, 13_000);
-  expect(guard.announcement).toBe("Pia guarded Vik. Vik was saved. Omar died.");
+  expect(guard.announcement).toBe("Pia guarded Vik. Vik was saved.");
+  expect(frameAt(night, 22_500).announcement).toBe("Omar attacked Vik. Vik was saved. Pia died. Omar died.");
   expect(frameAt(night, 13_000, true, true).announcement).not.toMatch(/Pia|Vik|Omar/);
   const check = frameAt(night, 27_000);
   expect(check.announcement).toBe("Dev checked Neha");
+});
+
+test("Omar and Wen finish their actions before the counterattacks kill them", () => {
+  const sc = E.nightScene(fixture, 2)!;
+  const original = structuredClone(sc);
+  const id = (name: string) => sc.seats.find(s => s.name === name)!.id;
+  for (const [name, before, during, after] of [
+    ["Omar", 13_900, 20_500, 22_500], ["Wen", 5200, 23_000, 25_000],
+  ] as const) {
+    expect(frameAt(sc, before).dead.has(id(name))).toBe(false);
+    expect(frameAt(sc, before, true).announcement).not.toContain(name + " died");
+    expect(frameAt(sc, during).beat.from).toContain(id(name));
+    expect(frameAt(sc, during).dead.has(id(name))).toBe(false);
+    expect(frameAt(sc, after).dead.has(id(name))).toBe(true);
+    expect(frameAt(sc, after, true).announcement).toContain(name + " died");
+  }
+  expect(sc).toEqual(original);
 });
 
 test("pause preserves the elapsed scene time, skip is sticky, and a new night plays once after final", () => {
@@ -135,6 +153,17 @@ test("all later beats see a revived player as alive", () => {
   const night = { ...scene, beats: [revive, scene.beats[0]] };
   expect(frameAt(night, 0).dead.has("p4")).toBe(true);
   expect(frameAt(night, 12_000).dead.has("p4")).toBe(false);
+});
+
+test("a death stays in the first life when the player acts after a revival", () => {
+  const night: NightScene = { ...scene, dawn: [], beats: [
+    scene.beats[0],
+    { kind: "revive", from: ["p0"], to: ["p2"], caption: "{p0} revived {p2}", effects: [{ id: "p2", outcome: "done" }] },
+    { ...scene.beats[1], from: ["p2"] },
+  ] };
+  expect(frameAt(night, 4000, true).dead.has("p2")).toBe(true);
+  expect(frameAt(night, 9000, true).dead.has("p2")).toBe(false);
+  expect(frameAt(night, 14_000, true).dead.has("p2")).toBe(false);
 });
 
 test("a new selection interrupts a replay then resumes it, and a missing scene can’t trap the TV", () => {

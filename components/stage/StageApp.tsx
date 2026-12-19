@@ -154,7 +154,7 @@ function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (sce
   }, [clock.stage]);
 
   if (clock.stage === "scene" && clock.scene) {
-    return layout(<NightCanvas wide scene={clock.scene} playing={clock.playing} stepAt={clock.stepAt} heldMs={clock.heldMs} reduced={reduced} />);
+    return layout(<NightCanvas key={clock.scene.night} wide scene={clock.scene} playing={clock.playing} stepAt={clock.stepAt} heldMs={clock.heldMs} reduced={reduced} />);
   }
   const step = r.replay?.[clock.pos];
   if (clock.stage === "replay" && step) {
