@@ -3,6 +3,8 @@
 Agreed with the owner, but not part of the current version. Each needs its own plan before anyone builds it.
 
 ## Night of the game
+Now planned for version 2.2: see `v2.2.md`, which supersedes the proposal below.
+
 After a game, the engine picks its most dramatic night and plays it out as an animation. Players can save it as a
 video to share. It builds on the 2.1 replay, which records every night's actions (`rep.acts`).
 
