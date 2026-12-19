@@ -2,16 +2,17 @@ import { expect, test } from "vitest";
 import E, { type Action, type Game } from "@/lib/engine/engine";
 import { playerView, publicView } from "@/lib/client/online";
 
+function seat(s: Game, name: string, role: string) {
+  const p = E.addPlayer(s, name);
+  E.setRole(s, p, role);
+  return p.id;
+}
+
 function night(blocker = "escort", extra = "villager") {
   const s = E.newGame();
-  const seat = (name: string, role: string) => {
-    const p = E.addPlayer(s, name);
-    E.setRole(s, p, role);
-    return p.id;
-  };
-  const mafia = seat("Aman", "godfather"), doctor = seat("Riya", "doctor"), witch = seat("Kabir", "witch");
-  const dev = seat("Dev", blocker), isha = seat("Isha", "villager"), neha = seat("Neha", "villager");
-  const omar = seat("Omar", extra);
+  const mafia = seat(s, "Aman", "godfather"), doctor = seat(s, "Riya", "doctor"), witch = seat(s, "Kabir", "witch");
+  const dev = seat(s, "Dev", blocker), isha = seat(s, "Isha", "villager"), neha = seat(s, "Neha", "villager");
+  const omar = seat(s, "Omar", extra);
   E.startGame(s);
   const control = { key: witch, actor: witch, ab: "control", targets: [doctor, neha], opts: {} };
   E.setAction(s, { key: "mafia", actor: mafia, ab: "factionKill", targets: [neha], opts: {} });
@@ -121,15 +122,50 @@ test("an exposed Witch gets no role and cannot create a heal", () => {
   expect(after.reports[1].messages.some(m => m.to === witch && m.roles)).toBe(false);
 });
 
-test("a second Witch can send a block onto the first Witch before the heal is redirected", () => {
-  const { s, witch, dev, omar, isha, neha, control } = night("escort", "witch");
-  E.setAction(s, control);
-  act(s, dev, "block", [isha]);
-  act(s, omar, "control", [dev, witch]);
+test.each([true, false])("each Witch keeps the answer shown at their step (initially blocked: %s)", blocked => {
+  const s = E.newGame();
+  const aman = seat(s, "Aman", "godfather"), riya = seat(s, "Riya", "witch"), kabir = seat(s, "Kabir", "witch");
+  const dev = seat(s, "Dev", "escort"), isha = seat(s, "Isha", "doctor"), neha = seat(s, "Neha", "villager"), omar = seat(s, "Omar", "villager");
+  E.startGame(s);
+  const calls = E.nightSteps(s);
+  expect(calls.map(step => step.key)).toEqual([dev, "mafia", riya, kabir, isha]);
+  const previews = new Map<string, ReturnType<typeof E.previewResult>>();
+  for (const step of calls) {
+    if (step.key === dev) act(s, dev, "block", [blocked ? riya : neha]);
+    else if (step.key === "mafia") E.setAction(s, { key: "mafia", actor: aman, ab: "factionKill", targets: [omar], opts: {} });
+    else if (step.key === isha) act(s, isha, "heal", [neha]);
+    else {
+      const actor = step.actor!;
+      const targets = actor === riya ? [isha, omar] : [dev, blocked ? neha : riya];
+      const choice = { key: actor, actor, ab: "control", targets, opts: {} };
+      previews.set(actor, E.previewResult(s, choice));
+      E.setAction(s, choice);
+    }
+  }
+  expect(previews.get(riya)?.roles?.[0].id).toBe(blocked ? undefined : "doctor");
+  expect(previews.get(kabir)?.roles?.[0].id).toBe("escort");
   const after = E.resolveNight(s);
-  expect(after.reports[1].cancelled).toContainEqual({ actor: witch, kind: "control", why: "roleblocked" });
-  expect(E.getP(after, neha)?.alive).toBe(false);
-  expect(after.reports[1].messages.some(m => m.to === witch && m.roles)).toBe(false);
+  const report = after.reports[1];
+  E.startDay(after);
+  for (const [id, preview] of previews) {
+    const result = report.messages.filter(m => m.to === id && m.tag === "result");
+    expect(report.cancelled.find(c => c.actor === id)?.why ?? null).toBe(preview.blocked);
+    expect(result.map(m => m.text)).toEqual(preview.messages);
+    expect(result[0]?.roles ?? null).toEqual(preview.roles);
+    const phone = playerView(after, E.getP(after, id)!).results[0];
+    expect(phone.roles?.list ?? null).toEqual(preview.roles);
+    expect(phone.messages).toEqual(preview.blocked ? [expect.stringMatching(/roleblocked/)] : preview.messages);
+  }
+  expect(report.visits).toContainEqual({ from: dev, to: blocked ? neha : riya, kind: "roleblock" });
+  expect(report.acts?.find(a => a.actor === riya)?.live).toBe(!blocked);
+  expect(E.getP(after, isha)?.meta.lastHeal).toBe(blocked ? neha : omar);
+  expect(E.getP(after, omar)?.alive).toBe(!blocked);
+  E.endGame(after);
+  const lines = E.replay(after)[0].lines;
+  expect(lines.some(l => l.tone === "block" && l.text.includes("Riya's control"))).toBe(blocked);
+  expect(lines.some(l => l.text.includes("Riya (Witch) made Isha target Omar"))).toBe(!blocked);
+  if (!blocked) expect(lines.some(l => /too late|already acted/.test(l.text))).toBe(true);
+  expect(publicView(after).result.replay[0].lines).toEqual(lines);
 });
 
 test("a custom roleblocker wakes before the Witch and cancels the answer", () => {
@@ -144,51 +180,81 @@ test("a custom roleblocker wakes before the Witch and cancels the answer", () =>
   expect(E.previewResult(s, control).roles).toBeNull();
 });
 
-test.each([true, false])("a block redirected onto another Witch wins regardless of submission order (first: %s)", first => {
+test.each([true, false])("an earlier Witch can block a later Witch regardless of phone submission order (first: %s)", first => {
   const { s, witch, dev, doctor, isha, neha, omar, control } = night("escort", "witch");
   E.setRole(s, E.getP(s, isha)!, "consort");
   act(s, dev, "block", [neha]);
   act(s, isha, "block", [doctor]);
-  const redirect = { ...control, targets: [dev, doctor] };
+  const redirect = { ...control, key: omar, actor: omar, targets: [dev, doctor] };
   if (first) E.setAction(s, redirect);
-  act(s, omar, "control", [isha, witch]);
+  act(s, witch, "control", [isha, omar]);
   if (!first) E.setAction(s, redirect);
   const report = E.resolveNight(s).reports[1];
   expect(report.visits).toContainEqual({ from: dev, to: neha, kind: "roleblock" });
-  expect(report.messages.some(m => m.to === witch && m.roles)).toBe(false);
+  expect(report.messages.some(m => m.to === omar && m.roles)).toBe(false);
+  expect(report.cancelled).toContainEqual({ actor: omar, kind: "control", why: "roleblocked" });
 });
 
 test("a Witch sending an Escort back onto themselves cannot both be blocked and learn a role", () => {
   const { s, witch, dev, doctor, control } = night();
   act(s, dev, "block", [doctor]);
   E.setAction(s, { ...control, targets: [dev, witch] });
-  const report = E.resolveNight(s).reports[1];
+  const after = E.resolveNight(s);
+  const report = after.reports[1];
+  E.endGame(after);
+  expect(E.replay(after)[0].lines.some(l => l.text.includes("back onto themselves"))).toBe(true);
   expect(report.cancelled).toContainEqual({ actor: witch, kind: "control", why: "roleblocked" });
   expect(report.messages.some(m => m.to === witch && m.roles)).toBe(false);
   expect(report.visits).toContainEqual({ from: dev, to: doctor, kind: "roleblock" });
 });
 
-test("a block redirected away frees the Witch to control another blocker", () => {
+test("an earlier Witch can move a block away before the next Witch acts", () => {
   const { s, witch, dev, doctor, isha, neha, omar, control } = night("escort", "witch");
   E.setRole(s, E.getP(s, isha)!, "consort");
   act(s, dev, "block", [neha]);
-  act(s, isha, "block", [witch]);
-  E.setAction(s, { ...control, targets: [dev, doctor] });
-  act(s, omar, "control", [isha, neha]);
+  act(s, isha, "block", [omar]);
+  act(s, omar, "control", [dev, doctor]);
+  E.setAction(s, { ...control, targets: [isha, neha] });
   const report = E.resolveNight(s).reports[1];
   expect(report.visits).toContainEqual({ from: dev, to: doctor, kind: "roleblock" });
-  expect(report.messages.find(m => m.to === witch)?.roles?.[0].id).toBe("escort");
+  expect(report.messages.find(m => m.to === omar)?.roles?.[0].id).toBe("escort");
 });
 
-test("a loop through another Witch cannot leave a role card on a cancelled control", () => {
+test("a loop through the next Witch cannot undo the first Witch’s answer", () => {
   const { s, witch, dev, doctor, omar, control } = night("escort", "witch");
   act(s, dev, "block", [doctor]);
-  E.setAction(s, { ...control, targets: [omar, dev] });
+  const first = { ...control, targets: [omar, dev] };
+  const before = E.previewResult(s, first);
+  E.setAction(s, first);
   act(s, omar, "control", [doctor, witch]);
   const report = E.resolveNight(s).reports[1];
-  expect(report.cancelled).toContainEqual({ actor: witch, kind: "control", why: "roleblocked" });
-  expect(report.messages.some(m => m.to === witch && m.roles)).toBe(false);
-  expect(report.visits).toContainEqual({ from: dev, to: doctor, kind: "roleblock" });
+  expect(before.roles?.[0].id).toBe("witch");
+  expect(report.cancelled.some(c => c.actor === witch)).toBe(false);
+  expect(report.messages.filter(m => m.to === witch && m.tag === "result").map(m => m.text)).toEqual(before.messages);
+  expect(report.visits).toContainEqual({ from: dev, to: witch, kind: "roleblock" });
+});
+
+test("directly controlling an earlier Witch cannot rewrite their visit or answer", () => {
+  const { s, witch, doctor, dev, omar, control } = night("escort", "witch");
+  const preview = E.previewResult(s, control);
+  E.setAction(s, control);
+  act(s, omar, "control", [witch, dev]);
+  const report = E.resolveNight(s).reports[1];
+  expect(report.visits).toContainEqual({ from: witch, to: doctor, kind: "control" });
+  expect(report.messages.filter(m => m.to === witch).map(m => m.text)).toEqual(preview.messages);
+});
+
+test("a redirected winning duel still attacks, but cannot revoke an earlier Witch’s answer", () => {
+  const { s, witch, dev, isha, omar, control } = night("pirate", "witch");
+  act(s, dev, "duel", [isha], { won: true });
+  const preview = E.previewResult(s, control);
+  E.setAction(s, control);
+  act(s, omar, "control", [dev, witch]);
+  const after = E.resolveNight(s);
+  expect(after.deaths.map(d => d.id)).toContain(witch);
+  expect(after.reports[1].messages.filter(m => m.to === witch && m.tag === "result").map(m => m.text)).toEqual(preview.messages);
+  E.endGame(after);
+  expect(E.replay(after)[0].lines.some(l => /won a duel.*too late/.test(l.text))).toBe(true);
 });
 
 test("a blocked Witch cannot send a roleblock onto another Witch", () => {
