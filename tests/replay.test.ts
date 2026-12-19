@@ -395,6 +395,56 @@ describe("replay: cases from Codex's review of #43", () => {
   });
 });
 
+describe("replay: the Game Master's changes, from Codex's re-review of #43", () => {
+  test("a day with a removal, a revival, a role change and an execution tells them in the order they happened", () => {
+    const s = toDay(["godfather", "doctor", "villager", "villager", "villager", "villager"]);
+    E.manualKill(s, id(s, "Riya")); E.manualRevive(s, id(s, "Riya"));
+    E.manualSetRole(s, id(s, "Riya"), "jester");
+    E.quickExecute(s, id(s, "Riya")); ended(s);
+    const t = texts(day(s, 1));
+    const removed = t.indexOf("Riya (Doctor) was removed by the Game Master.");
+    const change = t.indexOf("Riya (Doctor) became a Jester.");
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(change).toBeGreaterThan(removed);
+    expect(t.indexOf("The town executed Riya (Jester).")).toBeGreaterThan(change);
+  });
+
+  test("a douse on a player the Game Master made an Arsonist that night reads as an attempt", () => {
+    let s = game(["godfather", "arsonist", "villager", "villager", "villager", "villager"]);
+    E.manualSetRole(s, id(s, "Kabir"), "arsonist");
+    act(s, "Riya", "douse", "Kabir");
+    s = E.resolveNight(s); ended(s);
+    expect(s.players.find((p: any) => p.name === "Kabir").fx.doused).toBeFalsy();
+    expect(texts(night(s, 1))).toContain("Riya (Arsonist) tried to douse Kabir, but an Arsonist can't be doused.");
+  });
+
+  test("a douse on an Arsonist the Game Master changed to a Villager that night reads as done", () => {
+    let s = game(["godfather", "arsonist", "arsonist", "villager", "villager", "villager"]);
+    E.manualSetRole(s, id(s, "Kabir"), "villager");
+    act(s, "Riya", "douse", "Kabir");
+    s = E.resolveNight(s); ended(s);
+    expect(s.players.find((p: any) => p.name === "Kabir").fx.doused).toBe(true);
+    expect(texts(night(s, 1))).toContain("Riya (Arsonist) doused Kabir.");
+  });
+
+  test("a game saved before these fields still tells a Jester's change before the execution, and a douse on an Arsonist", () => {
+    let s = game(["godfather", "doctor", "executioner", "goodguesser", "villager", "villager"]);
+    s.players.find((p: any) => p.name === "Kabir").meta.target = id(s, "Riya");
+    s = E.resolveNight(s); E.startDay(s);
+    E.guess(s, id(s, "Dev"), id(s, "Riya"), "doctor");
+    E.quickExecute(s, id(s, "Kabir")); ended(s);
+    for (const e of s.roleNews) delete e.at;
+    const t = texts(day(s, 1));
+    expect(t.indexOf("The town executed Kabir (Jester).")).toBeGreaterThan(t.indexOf("Kabir (Executioner) became a Jester."));
+
+    let a = game(["godfather", "arsonist", "arsonist", "villager", "villager", "villager"]);
+    act(a, "Riya", "douse", "Kabir");
+    a = E.resolveNight(a); ended(a);
+    for (const x of a.reports[1].acts) delete x.immune;
+    expect(texts(night(a, 1))).toContain("Riya (Arsonist) tried to douse Kabir, but an Arsonist can't be doused.");
+  });
+});
+
 describe("the replay on phones and the TV", () => {
   test("replay and replayTv reach phones and the TV only after the game ends", () => {
     let s = game(SIX);

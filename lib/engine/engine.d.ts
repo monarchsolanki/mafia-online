@@ -66,7 +66,7 @@ export interface Message { to: string; text: string; tag: string; about?: string
   /** "family": a Sleeper just woke, and their card now lists the Mafia */
   card?: "family" }
 /** A role change mid-game. `night` is set when it happened while a night resolved: the player learns it with that night's results. */
-export interface RoleNews { key: string; pid: string; from: string; fromTeam: Team; fromUses: Record<string, number>; fromMeta?: Record<string, any>; fromFake: string | null; to: string; toFake: string | null; text: string; night: number | null; ph: string; told?: boolean }
+export interface RoleNews { key: string; pid: string; from: string; fromTeam: Team; fromUses: Record<string, number>; fromMeta?: Record<string, any>; fromFake: string | null; to: string; toFake: string | null; text: string; night: number | null; ph: string; told?: boolean; at?: number }
 export interface Report {
   night: number; deaths: Death[]; saves: { target: string; by: string | null; how: string; attacker?: string; cause: string }[];
   messages: Message[]; lines: string[]; publicNotes: string[]; visits: { from: string; to: string; kind: string }[]; cancelled: { actor: string; kind: string; why: string }[]; why?: string[];
@@ -78,7 +78,7 @@ export interface Report {
 export interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
 /** One night or day of the replay: key "N1" or "D1", label "Night 1" or "Day 1". */
 export interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
-export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null }
+export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null; immune?: boolean }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
