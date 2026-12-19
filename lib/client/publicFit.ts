@@ -1,3 +1,4 @@
+import E from "@/lib/engine/engine";
 import type { ReplayStep } from "@/lib/engine/engine";
 
 // The server measures the whole UTF-8 JSON payload, including any omission flags.
@@ -52,9 +53,18 @@ export function fitPublicView<T extends object>(pv: T & { result?: any }, limit 
     if (steps.length) result.replayShort = true;
     if (jsonBytes(view) <= limit) return view;
   }
+  // The night of the game outlasts the replay: first a compact scene, and only after the story, none.
+  if (result.scene && !result.scene.compact) {
+    result.scene = E.compactScene(result.scene);
+    if (jsonBytes(view) <= limit) return view;
+  }
   // Even without a replay, a very long story can exceed the remaining space.
   if (result.story) {
     delete result.story;
+    if (jsonBytes(view) <= limit) return view;
+  }
+  if (result.scene) {
+    result.scene = null;
     if (jsonBytes(view) <= limit) return view;
   }
   throw new RangeError("The results are too big to send to the phones and TV.");

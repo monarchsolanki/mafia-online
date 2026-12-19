@@ -78,6 +78,18 @@ export interface Report {
 export interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
 /** One night or day of the replay: key "N1" or "D1", label "Night 1" or "Day 1". */
 export interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
+/** The night of the game. Ids in braces in a caption stand for players: screens fill in names or seat numbers. */
+export interface NightScene {
+  night: number;
+  /** In seat order, with each player's role and life as that night began. `short` is unique at the table. */
+  seats: { id: string; name: string; short: string; roleId: string; alive: boolean }[];
+  /** In the order the engine resolved them. A swap or a control has both players in `to`; an ignite has none. */
+  beats: { kind: string; from: string[]; to: string[]; effects: { id: string; outcome: SceneOutcome }[]; caption: string }[];
+  /** Who died that night, and how. */
+  dawn: { id: string; outcome: "died"; caption: string }[];
+  compact?: true;
+}
+export type SceneOutcome = "done" | "blocked" | "saved" | "died" | "failed";
 export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null; immune?: boolean; tooLate?: true }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
@@ -115,6 +127,8 @@ export interface Game {
   result: { faction: string; factionName: string; reason: string; winners: { id: string; why: string }[]; forced?: boolean } | null;
   /** The host's remote for the replay on the TV, once the game has ended. A rematch starts without it. */
   replayTv?: { rev: number; playing: boolean; shift: number; done: boolean };
+  /** The night the host chose to play back. Without it, the engine's best night plays. */
+  sceneNight?: number;
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };
@@ -176,6 +190,14 @@ declare const Engine: {
   story(s: Game): GameStory | null;
   /** What really happened, night by night and day by day. Empty until the game has ended with a result. */
   replay(s: Game): ReplayStep[];
+  /** Every night that could be the night of the game, in order. Empty until the game has ended. */
+  sceneNights(s: Game): number[];
+  /** The night of the game: the highest score, a tie going to the later night. Null when no night can be picked. */
+  bestNight(s: Game): number | null;
+  /** The scene for night n. Null before the game has ended, or when that night can't be picked. */
+  nightScene(s: Game, n: number): NightScene | null;
+  /** A smaller scene for a room short of space: same kind on the same players becomes one beat, with shorter captions. */
+  compactScene(sc: NightScene): NightScene;
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
   setDrunk(s: Game, pid: string, on: boolean): Game;

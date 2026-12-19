@@ -11,6 +11,7 @@ import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
 import { StoryShare } from "@/components/fx/StoryShare";
 import { ReplaySteps, ReplayTvRemote } from "@/components/ui/Replay";
+import { SceneNight } from "./SceneNight";
 import { BallotClock } from "@/components/fx/VoteDrama";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
@@ -509,6 +510,7 @@ function Ended() {
     <Rate />
     {(() => { const st = E.story(s); return st ? <StoryShare story={st} onToast={toast} /> : null; })()}
     <ReplaySteps steps={E.replay(s)}>
+      <SceneNight s={s} />
       {Online.room && (() => { const tv = replayTvOf(s); return <ReplayTvRemote playing={tv.playing} done={tv.done} onPlay={act.replayTvPlay} onStep={act.replayTvStep} onSkip={act.replayTvSkip} />; })()}
     </ReplaySteps>
     <div className="stack" style={{ marginTop: 18 }}>

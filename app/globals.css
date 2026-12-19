@@ -836,7 +836,7 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 .replay-nav { margin-top: 18px; gap: 8px; }
 .replay-nav .grow { text-align: center; }
 .replay-all { margin-top: 10px; }
-.replay-remote { margin-top: 18px; }
+.replay-remote, .scene-night { margin-top: 18px; }
 
 /* TV finale. Reserve the awards' space during the reveal so the cards never jump. */
 @media (prefers-reduced-motion: no-preference) {
