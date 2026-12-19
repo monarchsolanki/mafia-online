@@ -78,7 +78,7 @@ export interface Report {
 export interface ReplayLine { text: string; tone: "attack" | "protect" | "act" | "check" | "block" | "change" | "death" | "save" | "quiet" | "vote"; detail?: boolean }
 /** One night or day of the replay: key "N1" or "D1", label "Night 1" or "Day 1". */
 export interface ReplayStep { key: string; label: string; lines: ReplayLine[] }
-export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null; immune?: boolean }
+export interface ReportAct { actor: string; kind: string; chosen: string[]; targets: string[]; faction: string | null; live: boolean; inert: boolean; drunk: boolean; forced: boolean; why: string | null; immune?: boolean; tooLate?: true }
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
