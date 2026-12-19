@@ -129,6 +129,8 @@ export interface Game {
   replayTv?: { rev: number; playing: boolean; shift: number; done: boolean };
   /** The night the host chose to play back. Without it, the engine's best night plays. */
   sceneNight?: number;
+  /** The living players' ids as each night began, by night. Older games don't have it. */
+  nightAlive?: Record<string, string[]>;
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };

@@ -462,3 +462,106 @@ describe("the host chooses another night", () => {
     expect(E.restartGame(A.s, "same").sceneNight).toBeUndefined();
   });
 });
+
+describe("what a scene must get right", () => {
+  test("a typed cause of death never reaches the scene, so it can't name anyone", () => {
+    let s = game(["godfather", "doctor", "vigilante", "villager", "villager", "villager", "villager", "villager"]);
+    E.addCustomRole(s, { name: "Omar's avenger", team: "town", kind: "kill" } as any);
+    E.manualKill(s, id(s, "Dev"), "killed by the Mafia with Riya");
+    s = nextNight(E.resolveNight(s));
+    E.setRole(s, s.players.find((p: any) => p.name === "Isha"), "c_omarsavenger");
+    act(s, "Isha", "act", "Neha"); act(s, "Kabir", "shoot", "Omar"); kill(s, "Aman", "Pia");
+    s = ended(E.resolveNight(s));
+    const n1 = E.nightScene(s, 1)!, n2 = E.nightScene(s, 2)!;
+    expect(n1.dawn.map((d: any) => fill(s, d.caption))).toEqual(["Dev died"]);
+    expect(n2.dawn.map((d: any) => fill(s, d.caption)).sort()).toEqual(["Neha died", "Omar was killed by the Vigilante", "Pia was killed by the Mafia"]);
+    for (const sc of [n1, n2, E.compactScene(n1), E.compactScene(n2)]) {
+      const text = JSON.stringify(sc.dawn) + JSON.stringify(sc.beats.map((b: any) => b.caption));
+      expect(text).not.toMatch(/Riya|Omar|avenger/i);
+    }
+  });
+
+  test("a player brought back on a day is alive as the next night begins, whichever came first that day", () => {
+    let s = game(TEN);
+    kill(s, "Aman", "Pia");
+    s = E.resolveNight(s); E.startDay(s);
+    E.manualKill(s, id(s, "Riya")); E.manualRevive(s, id(s, "Riya")); // removed by mistake, then brought back
+    E.manualRevive(s, id(s, "Pia")); E.manualKill(s, id(s, "Pia")); // brought back, then removed again
+    E.endDay(s);
+    kill(s, "Aman", "Omar"); act(s, "Riya", "heal", "Omar");
+    s = ended(E.resolveNight(s));
+    const seat = (sc: any, name: string) => sc.seats.find((x: any) => x.name === name);
+    const n2 = E.nightScene(s, 2)!;
+    expect(fill(s, n2.beats.find((b: any) => b.kind === "heal")!.caption)).toBe("Riya healed Omar");
+    expect(seat(n2, "Riya").alive).toBe(true);
+    expect(seat(n2, "Pia").alive).toBe(false);
+    // a game saved before the living players were kept at each night falls back on the deaths and the latest revival
+    const old = JSON.parse(JSON.stringify(s)); delete old.nightAlive;
+    expect(seat(E.nightScene(old, 2), "Riya").alive).toBe(true);
+    expect(seat(E.nightScene(old, 2), "Pia").alive).toBe(false);
+  });
+
+  test("a compact scene keeps blocked and failed actions apart from the ones that worked", () => {
+    let s = game(["godfather", "doctor", "villager", "escort", "villager", "doctor", "police", "villager"]);
+    kill(s, "Aman", "Kabir"); act(s, "Riya", "heal", "Kabir"); act(s, "Neha", "heal", "Kabir"); act(s, "Dev", "block", "Riya");
+    act(s, "Omar", "inv", "Isha");
+    s = ended(E.resolveNight(s));
+    const full = E.nightScene(s, 1)!, small = E.compactScene(full);
+    const heals = (sc: any) => sc.beats.filter((b: any) => b.kind === "heal").map((b: any) => [fill(s, b.caption), b.effects]);
+    expect(heals(full)).toEqual([
+      ["Riya tried to heal Kabir, but was blocked", [{ id: id(s, "Kabir"), outcome: "blocked" }]],
+      ["Neha healed Kabir", [{ id: id(s, "Kabir"), outcome: "saved" }]],
+    ]);
+    expect(heals(small)).toEqual(heals(full));
+    // a lone actor's caption is already as short as it gets
+    full.beats.forEach((b: any, i: number) => { if (b.from.length === 1) expect(small.beats[i].caption).toBe(b.caption); });
+  });
+
+  test("a Witch who controls someone with nothing to use, or a later Witch who passed, redirects nothing", () => {
+    let s = game(["godfather", "witch", "villager", "villager", "villager", "witch", "villager", "villager", "villager"]);
+    act(s, "Riya", "control", "Omar", "Dev"); // Omar is a Villager
+    act(s, "Neha", "control", "Isha", "Kabir"); // so is Isha
+    kill(s, "Aman", "Kabir");
+    s = nextNight(E.resolveNight(s));
+    act(s, "Riya", "control", "Neha", "Dev"); // Neha sits after Riya, and passes this night
+    kill(s, "Aman", "Isha");
+    s = nextNight(E.resolveNight(s));
+    kill(s, "Aman", "Pia");
+    s = ended(E.resolveNight(s));
+    const control = (n: number) => E.nightScene(s, n)!.beats.filter((b: any) => b.kind === "control").map((b: any) => [fill(s, b.caption), b.effects.map((e: any) => e.outcome)]);
+    expect(control(1)).toEqual([["Riya controlled Omar, who had nothing to use", ["failed"]], ["Neha controlled Isha, who had nothing to use", ["failed"]]]);
+    expect(control(2)).toEqual([["Riya chose Dev as Neha's first target if they used control", ["failed"]]]);
+    expect(E.bestNight(s)).toBe(3); // one kill each night, and the controls add nothing
+  });
+
+  test("Witches resolve in seat order, whatever order their controls were entered", () => {
+    let s = game(["godfather", "witch", "villager", "doctor", "villager", "witch", "villager"]);
+    act(s, "Neha", "control", "Dev", "Omar"); // entered first, but Neha sits after Riya
+    act(s, "Riya", "control", "Dev", "Kabir");
+    s = ended(E.resolveNight(s));
+    const sc = E.nightScene(s, 1)!;
+    expect(sc.beats.map((b: any) => fill(s, b.caption))).toEqual([
+      "Riya made Dev target Kabir", "Neha made Dev target Omar", "Dev healed Omar, forced by the Witch",
+    ]);
+  });
+});
+
+describe("choosing a night after skipping to the end", () => {
+  test("a new night plays again on the TV, and a repeat or invalid choice changes nothing", () => {
+    let s = game(TEN);
+    kill(s, "Aman", "Omar");
+    s = nextNight(E.resolveNight(s));
+    kill(s, "Aman", "Pia");
+    A.s = ended(E.resolveNight(s)); A.hist = [];
+    host.replayTvPlay(false); host.replayTvSkip();
+    expect(replayTvOf(A.s)).toMatchObject({ playing: false, done: true });
+    const rev = A.s.replayTv!.rev;
+    host.chooseSceneNight(1);
+    expect(replayTvOf(A.s)).toMatchObject({ playing: true, done: false });
+    expect(A.s.replayTv!.rev).toBeGreaterThan(rev);
+    host.replayTvSkip();
+    const after = { ...A.s.replayTv! };
+    host.chooseSceneNight(1); host.chooseSceneNight(5);
+    expect(A.s.replayTv).toEqual(after);
+  });
+});

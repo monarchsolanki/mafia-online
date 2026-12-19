@@ -647,9 +647,10 @@ function replayTv(change: (c: { rev: number; playing: boolean; shift: number; do
 export const replayTvPlay = (playing: boolean) => replayTv(c => { c.playing = playing; });
 export const replayTvStep = (d: 1 | -1) => replayTv(c => { c.shift += d; });
 export const replayTvSkip = () => replayTv(c => { c.done = true; });
-/** The night that plays back as the night of the game. Like the remote, not a game move; a new night raises the revision. */
+/** The night that plays back as the night of the game. Like the remote, not a game move; a new night raises the revision
+ *  and plays, even after the host skipped to the end. */
 export function chooseSceneNight(n: number) {
   if (A.s.phase !== "ended" || !A.s.result || !E.sceneNights(A.s).includes(n) || sceneNightOf(A.s) === n) return;
   A.s.sceneNight = n;
-  replayTv(() => {});
+  replayTv(c => { c.done = false; c.playing = true; });
 }
