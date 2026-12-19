@@ -27,6 +27,9 @@ function artOf(s: Game, roleId: string | null | undefined): { id: string; team: 
 // The host's remote for the TV's replay: Next and Back add up in `shift`, and every tap raises `rev` so the TV can drop
 // a push that arrives late.
 export const replayTvOf = (s: Game) => ({ rev: 0, playing: true, shift: 0, done: false, ...(s.replayTv || {}) });
+/** The night that plays back: the host's choice while it can still be picked, else the engine's best night. */
+export const sceneNightOf = (s: Game): number | null =>
+  s.sceneNight && E.sceneNights(s).includes(s.sceneNight) ? s.sceneNight : E.bestNight(s);
 export function publicView(s: Game): any {
   const phase = s.phase === "reveal-done" || s.phase === "dawn" ? "night" : s.phase;
   const hide = hiddenAtDawn(s);
@@ -70,7 +73,7 @@ export function publicView(s: Game): any {
   if (s.phase === "ended" && s.result) pv.result = { factionName: s.result.factionName, faction: s.result.faction, reason: s.result.reason,
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
     roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), awards: E.awards(s), matrix: voteMatrix(s, true),
-    replay: E.replay(s), replayTv: replayTvOf(s) };
+    replay: E.replay(s), replayTv: replayTvOf(s), scene: (n => (n ? E.nightScene(s, n) : null))(sceneNightOf(s)) };
   // A long game's results can outgrow the room's limit: trim the copy that phones and the TV get, and say so there.
   // The host's own end screen reads the game directly, so it keeps every detail.
   return fitPublicView(pv);

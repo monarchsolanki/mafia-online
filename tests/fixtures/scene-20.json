@@ -1,0 +1,1500 @@
+{
+ "v": 1,
+ "id": "gljb61w39",
+ "createdAt": 1797707446530,
+ "startedAt": 1797707446531,
+ "endedAt": 1797707446541,
+ "phase": "ended",
+ "night": 3,
+ "day": 3,
+ "players": [
+  {
+   "id": "pljb62j8f",
+   "name": "Aman",
+   "color": "#e05a5a",
+   "roleId": "godfather",
+   "team": "mafia",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb63vuf",
+   "name": "Riya",
+   "color": "#e0925a",
+   "roleId": "doctor",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0,
+    "lastHeal": "pljb6hqhn",
+    "lastHealNight": 3
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb64zym",
+   "name": "Kabir",
+   "color": "#d9b44a",
+   "roleId": "consort",
+   "team": "mafia",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb65qxo",
+   "name": "Dev",
+   "color": "#8fbf5a",
+   "roleId": "police",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb661r9",
+   "name": "Isha",
+   "color": "#4fb38f",
+   "roleId": "vigilante",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {
+    "shoot": 2
+   },
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6744p",
+   "name": "Neha",
+   "color": "#4aa8c9",
+   "roleId": "mafioso",
+   "team": "mafia",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb68vu8",
+   "name": "Omar",
+   "color": "#6b8de0",
+   "roleId": "serialkiller",
+   "team": "solo",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N2"
+  },
+  {
+   "id": "pljb695da",
+   "name": "Pia",
+   "color": "#9a7be0",
+   "roleId": "bodyguard",
+   "team": "town",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N2"
+  },
+  {
+   "id": "pljb6a74i",
+   "name": "Ravi",
+   "color": "#c86bc9",
+   "roleId": "escort",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6b5ys",
+   "name": "Sara",
+   "color": "#e06b9a",
+   "roleId": "villager",
+   "team": "town",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N1"
+  },
+  {
+   "id": "pljb6cdsi",
+   "name": "Tara",
+   "color": "#b08a6b",
+   "roleId": "villager",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6dz42",
+   "name": "Uma",
+   "color": "#7f9aa8",
+   "roleId": "veteran",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {
+    "alert": 2
+   },
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6ekyf",
+   "name": "Vik",
+   "color": "#e05a5a",
+   "roleId": "villager",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6fcs1",
+   "name": "Wen",
+   "color": "#e0925a",
+   "roleId": "lookout",
+   "team": "town",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N2"
+  },
+  {
+   "id": "pljb6gleh",
+   "name": "Yash",
+   "color": "#d9b44a",
+   "roleId": "investigator",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6hqhn",
+   "name": "Zoe",
+   "color": "#8fbf5a",
+   "roleId": "villager",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6i1li",
+   "name": "Ann Lee",
+   "color": "#4fb38f",
+   "roleId": "villager",
+   "team": "town",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N3"
+  },
+  {
+   "id": "pljb6jubg",
+   "name": "Ann Roy",
+   "color": "#4aa8c9",
+   "roleId": "villager",
+   "team": "town",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  },
+  {
+   "id": "pljb6k7vs",
+   "name": "Bo",
+   "color": "#6b8de0",
+   "roleId": "mafia",
+   "team": "mafia",
+   "alive": false,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false,
+   "diedAt": "N3"
+  },
+  {
+   "id": "pljb6l5q3",
+   "name": "Cy",
+   "color": "#9a7be0",
+   "roleId": "jester",
+   "team": "neutral",
+   "alive": true,
+   "fx": {},
+   "uses": {},
+   "meta": {
+    "joined": 0
+   },
+   "lock": false
+  }
+ ],
+ "customRoles": {},
+ "setup": {
+  "style": "basic",
+  "pool": {
+   "godfather": 1,
+   "doctor": 1,
+   "consort": 1,
+   "police": 1,
+   "vigilante": 1,
+   "mafioso": 1,
+   "serialkiller": 1,
+   "bodyguard": 1,
+   "escort": 1,
+   "villager": 6,
+   "veteran": 1,
+   "lookout": 1,
+   "investigator": 1,
+   "mafia": 1,
+   "jester": 1
+  },
+  "seed": 1,
+  "autoRecommend": true,
+  "dealt": true
+ },
+ "config": {
+  "fairDeal": true,
+  "revealOnDeath": true,
+  "showCause": true,
+  "selfHeal": "once",
+  "healMode": "all",
+  "doctorNotified": true,
+  "godfatherInnocent": false,
+  "nkSuspicious": false,
+  "shareRoles": false,
+  "cfgv": 5,
+  "mafiaBackup": false,
+  "promote": true,
+  "vigTown": "guilt",
+  "vigNight1": false,
+  "noKillN1": false,
+  "exeFallback": "jester",
+  "jesterHaunt": true,
+  "jesterEnds": true,
+  "voteMode": "plurality",
+  "ghostVotes": false,
+  "ballotTimer": 0,
+  "healRepeat": true,
+  "lastStand": false,
+  "guessShots": 2,
+  "guessWrong": "die",
+  "voteThreshold": "plurality",
+  "voteTie": "none",
+  "allowSkip": true,
+  "mayorWeight": "auto",
+  "mayorOnce": false,
+  "parity": true,
+  "bluffDead": true,
+  "announceAmnesiac": true,
+  "convertCap": 4,
+  "dayTimer": 5,
+  "nightTimer": 0,
+  "godPin": "",
+  "stalemateCycles": 3,
+  "lastWords": 30,
+  "phoneActions": "off",
+  "mafiaChat": "night",
+  "brain": true
+ },
+ "actions": [],
+ "dayState": null,
+ "pending": [],
+ "scheduled": [],
+ "deaths": [
+  {
+   "id": "pljb6b5ys",
+   "ph": "N1",
+   "cause": "killed by the Mafia",
+   "killers": [
+    "pljb62j8f"
+   ],
+   "role": "villager",
+   "team": "town",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Villager"
+  },
+  {
+   "id": "pljb6fcs1",
+   "ph": "N2",
+   "cause": "shot by the Veteran",
+   "killers": [
+    "pljb6dz42"
+   ],
+   "role": "lookout",
+   "team": "town",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Lookout"
+  },
+  {
+   "id": "pljb695da",
+   "ph": "N2",
+   "cause": "killed by the Serial Killer while guarding",
+   "killers": [
+    "pljb68vu8"
+   ],
+   "role": "bodyguard",
+   "team": "town",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Bodyguard"
+  },
+  {
+   "id": "pljb68vu8",
+   "ph": "N2",
+   "cause": "killed by a Bodyguard",
+   "killers": [
+    "pljb695da"
+   ],
+   "role": "serialkiller",
+   "team": "solo",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Serial Killer"
+  },
+  {
+   "id": "pljb6i1li",
+   "ph": "N3",
+   "cause": "killed by the Mafia",
+   "killers": [
+    "pljb62j8f"
+   ],
+   "role": "villager",
+   "team": "town",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Villager"
+  },
+  {
+   "id": "pljb6k7vs",
+   "ph": "N3",
+   "cause": "killed by the Vigilante",
+   "killers": [
+    "pljb661r9"
+   ],
+   "role": "mafia",
+   "team": "mafia",
+   "cleaned": false,
+   "execution": false,
+   "triggers": [],
+   "publicRole": "Mafia"
+  }
+ ],
+ "events": [
+  {
+   "t": 1797707446531,
+   "ph": "Setup",
+   "type": "phase",
+   "text": "Game started with 20 players."
+  },
+  {
+   "t": 1797707446531,
+   "ph": "N1",
+   "type": "phase",
+   "text": "Night 1 begins."
+  },
+  {
+   "t": 1797707446533,
+   "ph": "N1",
+   "type": "result",
+   "text": "Dev: Thumbs up — Bo is Mafia.",
+   "secret": true,
+   "to": "pljb65qxo"
+  },
+  {
+   "t": 1797707446533,
+   "ph": "N1",
+   "type": "resolve",
+   "text": "Riya healed Tara.",
+   "secret": true
+  },
+  {
+   "t": 1797707446533,
+   "ph": "N1",
+   "type": "resolve",
+   "text": "Sara was killed by the Mafia.",
+   "secret": true
+  },
+  {
+   "t": 1797707446533,
+   "ph": "N1",
+   "type": "death",
+   "text": "Sara died (killed by the Mafia)."
+  },
+  {
+   "t": 1797707446533,
+   "ph": "N1",
+   "type": "phase",
+   "text": "Night 1 resolved: Sara died."
+  },
+  {
+   "t": 1797707446534,
+   "ph": "D1",
+   "type": "phase",
+   "text": "Day 1 begins."
+  },
+  {
+   "t": 1797707446534,
+   "ph": "N2",
+   "type": "phase",
+   "text": "Night 2 begins."
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Isha: Someone occupied your night. You were roleblocked!",
+   "secret": true,
+   "to": "pljb661r9"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Dev: You were attacked, but someone nursed you back to health!",
+   "secret": true,
+   "to": "pljb65qxo"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Riya: Your target Dev was attacked tonight — and you saved them.",
+   "secret": true,
+   "to": "pljb63vuf"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Aman: Your target Dev survived the attack.",
+   "secret": true,
+   "to": "pljb62j8f"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Vik: You were attacked, but a Bodyguard fought them off!",
+   "secret": true,
+   "to": "pljb6ekyf"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Wen: Nobody visited Uma.",
+   "secret": true,
+   "to": "pljb6fcs1"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Dev: Thumbs up — Neha is Mafia.",
+   "secret": true,
+   "to": "pljb65qxo"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "result",
+   "text": "Yash: Kabir could be: Jester, Mafia Roleblocker, Vigilante, Villager.",
+   "secret": true,
+   "to": "pljb6gleh"
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Uma went on alert.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Isha's attack on Neha did not happen — they were roleblocked.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Kabir roleblocked Isha.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Riya healed Dev.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Pia guarded Vik.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Dev survived an attack (killed by the Mafia) — heal by Riya.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Bodyguard Pia intercepted the attack on Vik.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Wen was shot by the Veteran.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Pia was killed by the Serial Killer while guarding.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "resolve",
+   "text": "Omar was killed by a Bodyguard.",
+   "secret": true
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "death",
+   "text": "Wen died (shot by the Veteran)."
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "death",
+   "text": "Pia died (killed by the Serial Killer while guarding)."
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "death",
+   "text": "Omar died (killed by a Bodyguard)."
+  },
+  {
+   "t": 1797707446540,
+   "ph": "N2",
+   "type": "phase",
+   "text": "Night 2 resolved: Wen, Pia, Omar died."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "D2",
+   "type": "phase",
+   "text": "Day 2 begins."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "phase",
+   "text": "Night 3 begins."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "resolve",
+   "text": "Riya healed Zoe.",
+   "secret": true
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "resolve",
+   "text": "Ann Lee was killed by the Mafia.",
+   "secret": true
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "resolve",
+   "text": "Bo was killed by the Vigilante.",
+   "secret": true
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "death",
+   "text": "Ann Lee died (killed by the Mafia)."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "death",
+   "text": "Bo died (killed by the Vigilante)."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "N3",
+   "type": "phase",
+   "text": "Night 3 resolved: Ann Lee, Bo died."
+  },
+  {
+   "t": 1797707446541,
+   "ph": "D3",
+   "type": "win",
+   "text": "Nobody wins — no faction prevailed. The Game Master ended the game."
+  }
+ ],
+ "reports": {
+  "1": {
+   "night": 1,
+   "deaths": [
+    {
+     "id": "pljb6b5ys",
+     "ph": "N1",
+     "cause": "killed by the Mafia",
+     "killers": [
+      "pljb62j8f"
+     ],
+     "role": "villager",
+     "team": "town",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Villager"
+    }
+   ],
+   "saves": [],
+   "messages": [
+    {
+     "to": "pljb65qxo",
+     "text": "Thumbs up — Bo is Mafia.",
+     "tag": "result",
+     "about": "pljb6k7vs",
+     "pointed": "pljb6k7vs"
+    }
+   ],
+   "lines": [
+    "Riya healed Tara.",
+    "Sara was killed by the Mafia."
+   ],
+   "publicNotes": [],
+   "visits": [
+    {
+     "from": "pljb62j8f",
+     "to": "pljb6b5ys",
+     "kind": "factionKill"
+    },
+    {
+     "from": "pljb63vuf",
+     "to": "pljb6cdsi",
+     "kind": "heal"
+    },
+    {
+     "from": "pljb65qxo",
+     "to": "pljb6k7vs",
+     "kind": "checkSus"
+    }
+   ],
+   "cancelled": [],
+   "why": [],
+   "acts": [
+    {
+     "actor": "pljb62j8f",
+     "kind": "factionKill",
+     "chosen": [
+      "pljb6b5ys"
+     ],
+     "targets": [
+      "pljb6b5ys"
+     ],
+     "faction": "mafia",
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb63vuf",
+     "kind": "heal",
+     "chosen": [
+      "pljb6cdsi"
+     ],
+     "targets": [
+      "pljb6cdsi"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb65qxo",
+     "kind": "checkSus",
+     "chosen": [
+      "pljb6k7vs"
+     ],
+     "targets": [
+      "pljb6k7vs"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    }
+   ]
+  },
+  "2": {
+   "night": 2,
+   "deaths": [
+    {
+     "id": "pljb6fcs1",
+     "ph": "N2",
+     "cause": "shot by the Veteran",
+     "killers": [
+      "pljb6dz42"
+     ],
+     "role": "lookout",
+     "team": "town",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Lookout"
+    },
+    {
+     "id": "pljb695da",
+     "ph": "N2",
+     "cause": "killed by the Serial Killer while guarding",
+     "killers": [
+      "pljb68vu8"
+     ],
+     "role": "bodyguard",
+     "team": "town",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Bodyguard"
+    },
+    {
+     "id": "pljb68vu8",
+     "ph": "N2",
+     "cause": "killed by a Bodyguard",
+     "killers": [
+      "pljb695da"
+     ],
+     "role": "serialkiller",
+     "team": "solo",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Serial Killer"
+    }
+   ],
+   "saves": [
+    {
+     "target": "pljb65qxo",
+     "by": "pljb63vuf",
+     "how": "heal",
+     "attacker": "pljb62j8f",
+     "cause": "killed by the Mafia"
+    },
+    {
+     "target": "pljb6ekyf",
+     "by": "pljb695da",
+     "how": "bodyguard",
+     "attacker": "pljb68vu8",
+     "cause": "killed by the Serial Killer"
+    }
+   ],
+   "messages": [
+    {
+     "to": "pljb661r9",
+     "text": "Someone occupied your night. You were roleblocked!",
+     "tag": "status"
+    },
+    {
+     "to": "pljb65qxo",
+     "text": "You were attacked, but someone nursed you back to health!",
+     "tag": "status"
+    },
+    {
+     "to": "pljb63vuf",
+     "text": "Your target Dev was attacked tonight — and you saved them.",
+     "tag": "result"
+    },
+    {
+     "to": "pljb62j8f",
+     "text": "Your target Dev survived the attack.",
+     "tag": "result"
+    },
+    {
+     "to": "pljb6ekyf",
+     "text": "You were attacked, but a Bodyguard fought them off!",
+     "tag": "status"
+    },
+    {
+     "to": "pljb6fcs1",
+     "text": "Nobody visited Uma.",
+     "tag": "result",
+     "about": "pljb6dz42",
+     "pointed": "pljb6dz42"
+    },
+    {
+     "to": "pljb65qxo",
+     "text": "Thumbs up — Neha is Mafia.",
+     "tag": "result",
+     "about": "pljb6744p",
+     "pointed": "pljb6744p"
+    },
+    {
+     "to": "pljb6gleh",
+     "text": "Kabir could be: Jester, Mafia Roleblocker, Vigilante, Villager.",
+     "tag": "result",
+     "about": "pljb64zym",
+     "pointed": "pljb64zym",
+     "roles": [
+      {
+       "id": "jester",
+       "name": "Jester",
+       "team": "neutral",
+       "icon": "jester"
+      },
+      {
+       "id": "consort",
+       "name": "Mafia Roleblocker",
+       "team": "mafia",
+       "icon": "ban"
+      },
+      {
+       "id": "vigilante",
+       "name": "Vigilante",
+       "team": "town",
+       "icon": "crosshair"
+      },
+      {
+       "id": "villager",
+       "name": "Villager",
+       "team": "town",
+       "icon": "user"
+      }
+     ],
+     "subject": "Kabir"
+    }
+   ],
+   "lines": [
+    "Uma went on alert.",
+    "Isha's attack on Neha did not happen — they were roleblocked.",
+    "Kabir roleblocked Isha.",
+    "Riya healed Dev.",
+    "Pia guarded Vik.",
+    "Dev survived an attack (killed by the Mafia) — heal by Riya.",
+    "Bodyguard Pia intercepted the attack on Vik.",
+    "Wen was shot by the Veteran.",
+    "Pia was killed by the Serial Killer while guarding.",
+    "Omar was killed by a Bodyguard."
+   ],
+   "publicNotes": [],
+   "visits": [
+    {
+     "from": "pljb62j8f",
+     "to": "pljb65qxo",
+     "kind": "factionKill"
+    },
+    {
+     "from": "pljb63vuf",
+     "to": "pljb65qxo",
+     "kind": "heal"
+    },
+    {
+     "from": "pljb64zym",
+     "to": "pljb661r9",
+     "kind": "roleblock"
+    },
+    {
+     "from": "pljb68vu8",
+     "to": "pljb6ekyf",
+     "kind": "kill"
+    },
+    {
+     "from": "pljb695da",
+     "to": "pljb6ekyf",
+     "kind": "guard"
+    },
+    {
+     "from": "pljb6fcs1",
+     "to": "pljb6dz42",
+     "kind": "watch"
+    },
+    {
+     "from": "pljb65qxo",
+     "to": "pljb6744p",
+     "kind": "checkSus"
+    },
+    {
+     "from": "pljb6gleh",
+     "to": "pljb64zym",
+     "kind": "clue"
+    }
+   ],
+   "cancelled": [
+    {
+     "actor": "pljb661r9",
+     "kind": "kill",
+     "why": "roleblocked"
+    }
+   ],
+   "why": [
+    "Isha's attack on Neha did not happen — they were roleblocked."
+   ],
+   "acts": [
+    {
+     "actor": "pljb62j8f",
+     "kind": "factionKill",
+     "chosen": [
+      "pljb65qxo"
+     ],
+     "targets": [
+      "pljb65qxo"
+     ],
+     "faction": "mafia",
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb63vuf",
+     "kind": "heal",
+     "chosen": [
+      "pljb65qxo"
+     ],
+     "targets": [
+      "pljb65qxo"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb64zym",
+     "kind": "roleblock",
+     "chosen": [
+      "pljb661r9"
+     ],
+     "targets": [
+      "pljb661r9"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb661r9",
+     "kind": "kill",
+     "chosen": [
+      "pljb6744p"
+     ],
+     "targets": [
+      "pljb6744p"
+     ],
+     "faction": null,
+     "live": false,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": "roleblocked"
+    },
+    {
+     "actor": "pljb68vu8",
+     "kind": "kill",
+     "chosen": [
+      "pljb6ekyf"
+     ],
+     "targets": [
+      "pljb6ekyf"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb695da",
+     "kind": "guard",
+     "chosen": [
+      "pljb6ekyf"
+     ],
+     "targets": [
+      "pljb6ekyf"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb6dz42",
+     "kind": "alert",
+     "chosen": [
+      "pljb6dz42"
+     ],
+     "targets": [
+      "pljb6dz42"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb6fcs1",
+     "kind": "watch",
+     "chosen": [
+      "pljb6dz42"
+     ],
+     "targets": [
+      "pljb6dz42"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb65qxo",
+     "kind": "checkSus",
+     "chosen": [
+      "pljb6744p"
+     ],
+     "targets": [
+      "pljb6744p"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb6gleh",
+     "kind": "clue",
+     "chosen": [
+      "pljb64zym"
+     ],
+     "targets": [
+      "pljb64zym"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    }
+   ]
+  },
+  "3": {
+   "night": 3,
+   "deaths": [
+    {
+     "id": "pljb6i1li",
+     "ph": "N3",
+     "cause": "killed by the Mafia",
+     "killers": [
+      "pljb62j8f"
+     ],
+     "role": "villager",
+     "team": "town",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Villager"
+    },
+    {
+     "id": "pljb6k7vs",
+     "ph": "N3",
+     "cause": "killed by the Vigilante",
+     "killers": [
+      "pljb661r9"
+     ],
+     "role": "mafia",
+     "team": "mafia",
+     "cleaned": false,
+     "execution": false,
+     "triggers": [],
+     "publicRole": "Mafia"
+    }
+   ],
+   "saves": [],
+   "messages": [],
+   "lines": [
+    "Riya healed Zoe.",
+    "Ann Lee was killed by the Mafia.",
+    "Bo was killed by the Vigilante."
+   ],
+   "publicNotes": [],
+   "visits": [
+    {
+     "from": "pljb62j8f",
+     "to": "pljb6i1li",
+     "kind": "factionKill"
+    },
+    {
+     "from": "pljb63vuf",
+     "to": "pljb6hqhn",
+     "kind": "heal"
+    },
+    {
+     "from": "pljb661r9",
+     "to": "pljb6k7vs",
+     "kind": "kill"
+    }
+   ],
+   "cancelled": [],
+   "why": [],
+   "acts": [
+    {
+     "actor": "pljb62j8f",
+     "kind": "factionKill",
+     "chosen": [
+      "pljb6i1li"
+     ],
+     "targets": [
+      "pljb6i1li"
+     ],
+     "faction": "mafia",
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb63vuf",
+     "kind": "heal",
+     "chosen": [
+      "pljb6hqhn"
+     ],
+     "targets": [
+      "pljb6hqhn"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    },
+    {
+     "actor": "pljb661r9",
+     "kind": "kill",
+     "chosen": [
+      "pljb6k7vs"
+     ],
+     "targets": [
+      "pljb6k7vs"
+     ],
+     "faction": null,
+     "live": true,
+     "inert": false,
+     "drunk": false,
+     "forced": false,
+     "why": null
+    }
+   ]
+  }
+ },
+ "votes": [],
+ "publicNotes": [],
+ "winPrompt": null,
+ "result": {
+  "faction": "draw",
+  "factionName": "Nobody",
+  "reason": "The Game Master ended the game.",
+  "winners": [],
+  "forced": true
+ },
+ "executions": 0,
+ "initialRoles": [
+  {
+   "id": "pljb62j8f",
+   "roleId": "godfather",
+   "team": "mafia"
+  },
+  {
+   "id": "pljb63vuf",
+   "roleId": "doctor",
+   "team": "town"
+  },
+  {
+   "id": "pljb64zym",
+   "roleId": "consort",
+   "team": "mafia"
+  },
+  {
+   "id": "pljb65qxo",
+   "roleId": "police",
+   "team": "town"
+  },
+  {
+   "id": "pljb661r9",
+   "roleId": "vigilante",
+   "team": "town"
+  },
+  {
+   "id": "pljb6744p",
+   "roleId": "mafioso",
+   "team": "mafia"
+  },
+  {
+   "id": "pljb68vu8",
+   "roleId": "serialkiller",
+   "team": "solo"
+  },
+  {
+   "id": "pljb695da",
+   "roleId": "bodyguard",
+   "team": "town"
+  },
+  {
+   "id": "pljb6a74i",
+   "roleId": "escort",
+   "team": "town"
+  },
+  {
+   "id": "pljb6b5ys",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6cdsi",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6dz42",
+   "roleId": "veteran",
+   "team": "town"
+  },
+  {
+   "id": "pljb6ekyf",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6fcs1",
+   "roleId": "lookout",
+   "team": "town"
+  },
+  {
+   "id": "pljb6gleh",
+   "roleId": "investigator",
+   "team": "town"
+  },
+  {
+   "id": "pljb6hqhn",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6i1li",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6jubg",
+   "roleId": "villager",
+   "team": "town"
+  },
+  {
+   "id": "pljb6k7vs",
+   "roleId": "mafia",
+   "team": "mafia"
+  },
+  {
+   "id": "pljb6l5q3",
+   "roleId": "jester",
+   "team": "neutral"
+  }
+ ],
+ "nightAlive": {
+  "1": [
+   "pljb62j8f",
+   "pljb63vuf",
+   "pljb64zym",
+   "pljb65qxo",
+   "pljb661r9",
+   "pljb6744p",
+   "pljb68vu8",
+   "pljb695da",
+   "pljb6a74i",
+   "pljb6b5ys",
+   "pljb6cdsi",
+   "pljb6dz42",
+   "pljb6ekyf",
+   "pljb6fcs1",
+   "pljb6gleh",
+   "pljb6hqhn",
+   "pljb6i1li",
+   "pljb6jubg",
+   "pljb6k7vs",
+   "pljb6l5q3"
+  ],
+  "2": [
+   "pljb62j8f",
+   "pljb63vuf",
+   "pljb64zym",
+   "pljb65qxo",
+   "pljb661r9",
+   "pljb6744p",
+   "pljb68vu8",
+   "pljb695da",
+   "pljb6a74i",
+   "pljb6cdsi",
+   "pljb6dz42",
+   "pljb6ekyf",
+   "pljb6fcs1",
+   "pljb6gleh",
+   "pljb6hqhn",
+   "pljb6i1li",
+   "pljb6jubg",
+   "pljb6k7vs",
+   "pljb6l5q3"
+  ],
+  "3": [
+   "pljb62j8f",
+   "pljb63vuf",
+   "pljb64zym",
+   "pljb65qxo",
+   "pljb661r9",
+   "pljb6744p",
+   "pljb6a74i",
+   "pljb6cdsi",
+   "pljb6dz42",
+   "pljb6ekyf",
+   "pljb6gleh",
+   "pljb6hqhn",
+   "pljb6i1li",
+   "pljb6jubg",
+   "pljb6k7vs",
+   "pljb6l5q3"
+  ]
+ },
+ "lastWin": {
+  "status": "ongoing",
+  "blockers": [
+   "mafia",
+   "town"
+  ]
+ }
+}
