@@ -14,6 +14,7 @@ import { Voice } from "@/lib/client/voice";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 import { TvReplay } from "./TvReplay";
+import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
 
 const PREFS = "omerta.stage.v1";
@@ -134,12 +135,12 @@ const TEAMS: [string, string, (t: string) => boolean][] = [["Town", "town", t =>
 function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (scene: React.ReactNode) => React.ReactNode }) {
   const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const cards = r.roles?.length ?? 0;
-  const [clock, setClock] = useState(() => startClock(r.replayTv, Date.now(), introMs(cards, r.awards?.length ?? 0, reduced)));
+  const [clock, setClock] = useState(() => startClock(r.replayTv, Date.now(), introMs(cards, r.awards?.length ?? 0, reduced), r.scene));
 
   useEffect(() => {
     if (!r.replayTv) return;
     const now = Date.now();
-    setClock(c => applyControl(c, r.replayTv, r.replay ?? [], now));
+    setClock(c => applyControl(c, r.replayTv, r.replay ?? [], now, r.scene ?? null));
   }, [r]);
 
   const advance = useEffectEvent(() => {
@@ -152,6 +153,9 @@ function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (sce
     return () => clearInterval(timer);
   }, [clock.stage]);
 
+  if (clock.stage === "scene" && clock.scene) {
+    return layout(<NightCanvas key={clock.scene.night} wide scene={clock.scene} playing={clock.playing} stepAt={clock.stepAt} heldMs={clock.heldMs} reduced={reduced} />);
+  }
   const step = r.replay?.[clock.pos];
   if (clock.stage === "replay" && step) {
     return layout(<TvReplay key={step.key} step={step} pos={clock.pos} total={r.replay.length} short={r.replayShort} playing={clock.playing} />);

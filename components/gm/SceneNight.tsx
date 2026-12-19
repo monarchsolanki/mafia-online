@@ -1,6 +1,7 @@
 "use client";
 // The night of the game: after the game the engine picks the night to play back, and the Game Master can pick another.
 // Phones and the TV play the Game Master's choice.
+import { WatchNight } from "@/components/night/NightCanvas";
 import E from "@/lib/engine/engine";
 import type { Game } from "@/lib/engine/engine";
 import { sceneNightOf } from "@/lib/client/online";
@@ -21,6 +22,7 @@ export function SceneNight({ s }: { s: Game }) {
           </div>
         </div>
       )}
+      <WatchNight scene={E.nightScene(s, now)} />
     </div>
   );
 }

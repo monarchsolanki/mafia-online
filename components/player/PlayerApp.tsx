@@ -1,6 +1,7 @@
 "use client";
 // A player's own phone. It sees ONLY this player's slice of the game, fetched with this phone's secret seat token.
 import { Awards } from "@/components/ui/Awards";
+import { WatchNight } from "@/components/night/NightCanvas";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { Icon } from "@/components/ui/Icon";
@@ -514,6 +515,7 @@ function Ended({ r }: { r: any }) {
       </section>
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
+      <WatchNight scene={r.scene} />
       {r.replay?.length ? <ReplaySteps steps={r.replay} short={!!r.replayShort} /> : r.replayShort ? (
         <section className="section"><h2 className="title">What really happened</h2>
           <p className="small muted" style={{ marginTop: 6 }}>This game was too long to send to phones. The Game Master’s phone has every night and day.</p></section>) : null}
