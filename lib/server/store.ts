@@ -217,7 +217,11 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
     },
     async deleteItem(hostId, id) { await req("DELETE", `host_items?host_id=eq.${q(hostId)}&id=eq.${q(id)}`, undefined, "return=minimal"); },
     async countItems(hostId, kind) { const r = await req("GET", `host_items?host_id=eq.${q(hostId)}&kind=eq.${q(kind)}&select=id`); return Array.isArray(r) ? r.length : 0; },
-    async probeAfterlife() { await req("GET", "afterlife_guesses?select=room_code&limit=0"); },
+    async probeAfterlife() {
+      await req("GET", "afterlife_guesses?select=room_code&limit=0");
+      // the newest function too: with only the earlier schema a reset couldn't clear a seat's guesses safely (no seat is '', so this changes nothing)
+      await req("POST", "rpc/afterlife_clear", { p_room: "", p_seat: "", p_holder: "" });
+    },
     async saveGuess(code, g, tok) {
       const r = await req("POST", "rpc/afterlife_save", { p_room: code, p_game: g.game_id, p_seat: g.seat_id, p_tok: tok, p_life: g.life, p_rev: g.rev, p_mafia: g.mafia, p_winner: g.winner });
       if (!r || !["saved", "same", "stale", "closed", "gone"].includes(r.result)) throw new HttpError(502, "Supabase sent an unexpected reply. Run supabase/schema.sql again.");
@@ -240,7 +244,7 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       try { return (await req("POST", "rpc/afterlife_clear", { p_room: code, p_seat: seat, p_holder: holder })) === true; }
       catch (e) {
         if (!isMissing(e)) throw e;
-        // the old schema has no guesses: only say whether the seat is still the caller's
+        // without this function the afterlife stays hidden (probeAfterlife), so no guesses are saved: only say whether the seat is still the caller's
         const s = first(await req("GET", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=token_hash`));
         return !!s && s.token_hash === holder;
       }

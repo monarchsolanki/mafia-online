@@ -116,8 +116,8 @@ function fakePostgrest() {
       send(405, {});
     });
   });
-  return new Promise<{ url: string; db: typeof db; seen: string[]; setMode: (m: string) => void; close: () => void }>(r =>
-    server.listen(0, "127.0.0.1", () => r({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, db, seen, setMode: m => { mode = m; }, close: () => server.close() })));
+  return new Promise<{ url: string; db: typeof db; rpc: typeof rpc; seen: string[]; setMode: (m: string) => void; close: () => void }>(r =>
+    server.listen(0, "127.0.0.1", () => r({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, db, rpc, seen, setMode: m => { mode = m; }, close: () => server.close() })));
 }
 
 function roomSuite(label: string, makeStore: () => Store) {
@@ -615,6 +615,16 @@ describe("Supabase REST stand-in", () => {
       expect(d.steps.find(s => s.name === "Table “afterlife_guesses”")).toMatchObject({ ok: false, fix: expect.stringContaining("supabase/schema.sql") });
       expect(d.steps.filter(s => !s.ok).map(s => s.name)).toEqual(["Table “afterlife_guesses”"]);
     } finally { fake.db.afterlife_guesses = table; }
+  });
+  test("REST: with the earlier afterlife schema, which can't clear a seat safely, the afterlife stays hidden", async () => {
+    const clear = fake.rpc.afterlife_clear; delete fake.rpc.afterlife_clear;
+    try {
+      const store = getStore();
+      expect((await handleRoom(store, "GET", { action: "config" }, {})).features).toEqual({ afterlife: false });
+      const d = await diagnose();
+      expect(d.steps.find(s => s.name === "Table “afterlife_guesses”")).toMatchObject({ ok: false, fix: expect.stringContaining("supabase/schema.sql") });
+    } finally { fake.rpc.afterlife_clear = clear; }
+    expect((await handleRoom(getStore(), "GET", { action: "config" }, {})).features).toEqual({ afterlife: true });
   });
   test("diagnose: healthy, missing tables, rejected key, paused, origin down, unreachable", async () => {
     let d = await diagnose();
