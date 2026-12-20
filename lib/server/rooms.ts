@@ -142,8 +142,10 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (size(publicView) > LIMITS.publicView) fail(413, "Public view too large.");
       await store.upsertSeats(room.code, rows);
       const keep = rows.map((r: any) => r.seat_id);
-      // the guesses of seats taken out go too; a seat that is still there is never touched, so this can run in any order
-      await Promise.all([store.deleteSeatsExcept(room.code, keep), store.pruneGuesses(room.code).catch(() => { /* housekeeping only */ })]);
+      // then the guesses of seats taken out, once they are gone. A seat that is there again by then is never touched,
+      // and if this fails, the next claim of that seat clears them anyway
+      await store.deleteSeatsExcept(room.code, keep);
+      await store.pruneGuesses(room.code).catch(() => { /* housekeeping only */ });
       await store.updateRoom(room.code, { version: Number(b.version) || Date.now(), public_view: publicView, updated_at: new Date().toISOString() });
       return { ok: true };
     }
@@ -261,6 +263,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       let afterlife: any;
       if (view.afterlife && validGame(view.afterlife.game)) {
         try { afterlife = await store.getGuess(code, view.afterlife.game, seat.seat_id, view.afterlife.life); } catch { afterlife = { failed: true }; }
+        // the seat may have been reset and taken while that was read: only the phone that still holds it gets them
+        if (afterlife?.saved) await playerSeat(store, code, q.seat, q.token);
       }
       // now/at (both server time) let a phone tell how old the Game Master's last update is without trusting its own clock
       return { version: room!.version, name: seat.name, view, publicView: pv, myVote: myVote ? myVote.target : null, chat, sent, now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null, ...(afterlife ? { afterlife } : {}) };

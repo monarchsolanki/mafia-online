@@ -244,9 +244,17 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       try { return (await req("POST", "rpc/afterlife_clear", { p_room: code, p_seat: seat, p_holder: holder })) === true; }
       catch (e) {
         if (!isMissing(e)) throw e;
-        // without this function the afterlife stays hidden (probeAfterlife), so no guesses are saved: only say whether the seat is still the caller's
+        // an older schema. The caller holds the seat now (a reset's mark, or a claim whose token hasn't left yet), so no
+        // phone can save to it until this returns
         const s = first(await req("GET", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=token_hash`));
-        return !!s && s.token_hash === holder;
+        if (!s || s.token_hash !== holder) return false;
+        // with no table there are no guesses. If this seat has some, they can't be cleared safely: refuse rather than
+        // hand them to the seat's next player
+        let rows: Row[] = [];
+        try { rows = await req("GET", `afterlife_guesses?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=seat_id&limit=1`); }
+        catch (e2) { if (!isMissing(e2)) throw e2; }
+        if (rows.length) throw new HttpError(502, "The database needs an update before this seat can change hands. Run supabase/schema.sql again in Supabase.");
+        return true;
       }
     },
     async pruneGuesses(code) {

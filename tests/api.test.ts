@@ -508,6 +508,40 @@ function roomSuite(label: string, makeStore: () => Store) {
     expect(await back(token)).toEqual(saved);
   });
 
+  test(`${label}: afterlife — a slow view or a slow removal never hands one player's guesses to another`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
+    const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    const claim = async () => (await call("POST", { action: "claim" }, { code, seatId: "p1" })).token as string;
+    const guess = (token: string, winner: string) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev: 1, mafia: [], winner });
+    const view = (token: string) => call("GET", { action: "view", code, seat: "p1", token });
+    await sync();
+
+    // Isha's phone asks for its view, and the read of her guesses is slow. Meanwhile the Game Master resets her seat,
+    // someone else takes it and saves. Her phone must not get their answer
+    const old = await claim();
+    expect(await guess(old, "town")).toEqual({ ok: true, rev: 1 });
+    const real = store.getGuess; let reached!: () => void, release!: () => void;
+    const at = new Promise<void>(r => (reached = r)), gate = new Promise<void>(r => (release = r));
+    store.getGuess = async (...a) => { store.getGuess = real; reached(); await gate; return real.apply(store, a); };
+    const slow = view(old).then(v => v.afterlife, (e: any) => e.status); await at;
+    await call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" });
+    const next = await claim();
+    expect(await guess(next, "mafia")).toEqual({ ok: true, rev: 1 });
+    release();
+    expect(await slow).toBe(403);
+    expect((await view(next)).afterlife).toEqual({ saved: { mafia: [], winner: "mafia", rev: 1 }, closed: false });
+
+    // removing a seat: however the two clean-up steps finish, its guesses are gone afterwards
+    const del = store.deleteSeatsExcept;
+    store.deleteSeatsExcept = async (...a) => { await new Promise(r => setTimeout(r, 20)); return del.apply(store, a); };
+    try { await sync([seats[1]]); } finally { store.deleteSeatsExcept = del; }
+    expect(await store.getGuess(code, "g1", "p1", 1)).toEqual({ saved: null, closed: false });
+  });
+
   test(`${label}: host accounts — sign up, log in, lock out, recover, sessions`, async () => {
     const store = makeStore();
     const req = (token?: string) => new Request("https://omerta.test/api/auth", { headers: token ? { cookie: `${COOKIE}=${token}` } : {} });
@@ -625,6 +659,36 @@ describe("Supabase REST stand-in", () => {
       expect(d.steps.find(s => s.name === "Table “afterlife_guesses”")).toMatchObject({ ok: false, fix: expect.stringContaining("supabase/schema.sql") });
     } finally { fake.rpc.afterlife_clear = clear; }
     expect((await handleRoom(getStore(), "GET", { action: "config" }, {})).features).toEqual({ afterlife: true });
+  });
+  test("REST: a room already using the afterlife on the earlier schema never passes guesses to the seat's next player", async () => {
+    const store = getStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
+    const views = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
+    const taken = async () => (await call("GET", { action: "seats", code })).seats.find((x: any) => x.id === "p1").claimed;
+    await sync();
+    const old = (await claim()).token;
+    expect(await call("POST", { action: "guess" }, { code, seat: "p1", token: old, game: "g1", life: 1, rev: 1, mafia: [], winner: "town" })).toEqual({ ok: true, rev: 1 });
+    // the earlier schema had the table and the save, but not these two
+    const fns = { clear: fake.rpc.afterlife_clear, prune: fake.rpc.afterlife_prune };
+    delete fake.rpc.afterlife_clear; delete fake.rpc.afterlife_prune;
+    try {
+      // a reset can't clear Isha's guesses, so it says so and the seat stays shut
+      await expectErr(call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" }), 502);
+      expect(await taken()).toBe(true);
+      await expectErr(claim(), 409);
+      await expectErr(call("GET", { action: "view", code, seat: "p1", token: old }), 403);
+      // taken out and added back, the seat is free but still has her guesses: nobody gets it until they can be cleared
+      await sync([seats[1]]); await sync();
+      await expectErr(claim(), 502);
+      expect(await taken()).toBe(false);
+    } finally { Object.assign(fake.rpc, { afterlife_clear: fns.clear, afterlife_prune: fns.prune }); }
+    // once the schema is run again, the next player starts empty
+    const next = (await claim()).token;
+    expect((await call("GET", { action: "view", code, seat: "p1", token: next })).afterlife).toEqual({ saved: null, closed: false });
   });
   test("diagnose: healthy, missing tables, rejected key, paused, origin down, unreachable", async () => {
     let d = await diagnose();
