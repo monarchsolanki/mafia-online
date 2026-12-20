@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { NightScene, Role } from "@/lib/engine/engine";
+import type { GameStory, NightScene, Role } from "@/lib/engine/engine";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { Icon } from "@/components/ui/Icon";
 import { nightMs } from "@/lib/client/nightPlayback";
 import { drawNight, loadPictures, roleOf, type NightLayer, type Pictures } from "./drawNight";
+import { NightExport, type NightArt } from "./NightExport";
 import styles from "./night.module.css";
 
 interface Playback { playing: boolean; stepAt: number; heldMs: number }
@@ -13,7 +14,7 @@ interface Props extends Playback {
   scene: NightScene;
   wide?: boolean;
   reduced: boolean;
-  onFinish?: () => void;
+  onFinish?: (art: NightArt) => void;
 }
 
 export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, reduced, onFinish }: Props) {
@@ -23,9 +24,9 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
   const artwork = useRef<HTMLDivElement>(null);
   const [caption, setCaption] = useState("");
   const [failed, setFailed] = useState(false);
-  const finish = useEffectEvent(() => onFinish?.());
   const [library, setLibrary] = useState<Record<string, Role>>({});
   const [pictures, setPictures] = useState<Pictures>(() => new Map());
+  const finish = useEffectEvent(() => onFinish?.({ pictures, library }));
   const roles = [...new Set(scene.seats.map(s => s.roleId))];
   const artKey = JSON.stringify([roles, scene.beats.map(b => b.kind)]);
 
@@ -92,9 +93,8 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
         }
         last = now;
       }
-      if (!playing) return;
       if (elapsed >= length) finish();
-      else frame = requestAnimationFrame(paint);
+      else if (playing) frame = requestAnimationFrame(paint);
     }
     paint(performance.now());
     return () => cancelAnimationFrame(frame);
@@ -116,7 +116,7 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
   );
 }
 
-function NightPlayer({ scene: selected, close }: { scene: NightScene; close: () => void }) {
+function NightPlayer({ scene: selected, story, close }: { scene: NightScene; story?: GameStory | null; close: () => void }) {
   // A room poll repeats the same night. A different choice remounts this player.
   const [scene] = useState(selected);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -124,7 +124,7 @@ function NightPlayer({ scene: selected, close }: { scene: NightScene; close: () 
   const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [clock, setClock] = useState<Playback>(() => ({ playing: true, stepAt: Date.now(), heldMs: 0 }));
   const length = nightMs(scene);
-  const done = clock.heldMs === length;
+  const [art, setArt] = useState<NightArt | null>(null);
   function pause() {
     const now = Date.now();
     setClock(c => c.playing ? { ...c, playing: false, heldMs: Math.min(length, now - c.stepAt) } : c);
@@ -142,14 +142,17 @@ function NightPlayer({ scene: selected, close }: { scene: NightScene; close: () 
       else if (before instanceof HTMLElement) before.focus();
     };
   }, []);
-  function play(offset: number) { setClock({ playing: true, stepAt: Date.now() - offset, heldMs: 0 }); }
+  function play(offset: number) {
+    setArt(null);
+    setClock({ playing: true, stepAt: Date.now() - offset, heldMs: 0 });
+  }
   const panel = (
     <dialog className={styles.dialog} ref={dialog} open={native ? undefined : true} onCancel={close}
       aria-label="Night of the game" role="dialog" aria-modal="true" onKeyDown={e => {
         if (native) return;
         if (e.key === "Escape") close();
         if (e.key !== "Tab") return;
-        const buttons = e.currentTarget.querySelectorAll("button");
+        const buttons = e.currentTarget.querySelectorAll<HTMLElement>("button, a[href], video[controls]");
         const first = buttons[0], last = buttons[buttons.length - 1];
         if (e.target === (e.shiftKey ? first : last)) {
           e.preventDefault();
@@ -160,26 +163,28 @@ function NightPlayer({ scene: selected, close }: { scene: NightScene; close: () 
         <h2 className="subtitle">Night of the game</h2>
         <button className="iconbtn" aria-label="Close night" onClick={close}><Icon name="x" /></button>
       </div>
-      <NightCanvas scene={scene} reduced={reduced} {...clock} onFinish={pause} />
-      <div className={styles.bar}>
-        <button className="btn ghost" onClick={() => play(0)}><Icon name="restart" />Restart</button>
-        <button className="btn primary" onClick={() => clock.playing ? pause() : done ? close() : play(clock.heldMs)}>
-          <Icon name={clock.playing ? "pause" : done ? "check" : "play"} />
-          {clock.playing ? "Pause" : done ? "Done" : "Play"}
-        </button>
-      </div>
+      {art ? <NightExport scene={scene} story={story} art={art} reduced={reduced} restart={() => play(0)} close={close} /> : <>
+        <NightCanvas scene={scene} reduced={reduced} {...clock} onFinish={setArt} />
+        <div className={styles.bar}>
+          <button className="btn ghost" onClick={() => play(0)}><Icon name="restart" />Restart</button>
+          <button className="btn primary" onClick={() => clock.playing ? pause() : play(clock.heldMs)}>
+            <Icon name={clock.playing ? "pause" : "play"} />
+            {clock.playing ? "Pause" : "Play"}
+          </button>
+        </div>
+      </>}
     </dialog>
   );
   return native ? panel : createPortal(<div className={styles.backdrop}>{panel}</div>, document.body);
 }
 
-export function WatchNight({ scene }: { scene?: NightScene | null }) {
+export function WatchNight({ scene, story }: { scene?: NightScene | null; story?: GameStory | null }) {
   const [open, setOpen] = useState(false);
   if (!scene) return null;
   return (
     <div className={styles.watch}>
       <button className="btn block" onClick={() => setOpen(true)}><Icon name="play" />Watch the night of the game</button>
-      {open && <NightPlayer key={scene.night} scene={scene} close={() => setOpen(false)} />}
+      {open && <NightPlayer key={scene.night} scene={scene} story={story} close={() => setOpen(false)} />}
     </div>
   );
 }

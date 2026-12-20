@@ -3,11 +3,11 @@
 // Phones and the TV play the Game Master's choice.
 import { WatchNight } from "@/components/night/NightCanvas";
 import E from "@/lib/engine/engine";
-import type { Game } from "@/lib/engine/engine";
+import type { Game, GameStory } from "@/lib/engine/engine";
 import { sceneNightOf } from "@/lib/client/online";
 import { chooseSceneNight } from "@/lib/client/actions";
 
-export function SceneNight({ s }: { s: Game }) {
+export function SceneNight({ s, story }: { s: Game; story: GameStory | null }) {
   const now = sceneNightOf(s); if (!now) return null;
   const nights = E.sceneNights(s); const best = E.bestNight(s);
   return (
@@ -22,7 +22,7 @@ export function SceneNight({ s }: { s: Game }) {
           </div>
         </div>
       )}
-      <WatchNight scene={E.nightScene(s, now)} />
+      <WatchNight scene={E.nightScene(s, now)} story={story} />
     </div>
   );
 }
