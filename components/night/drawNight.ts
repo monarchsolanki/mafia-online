@@ -17,6 +17,12 @@ export const roleOf = (roles: Record<string, Role>, id: string) => Object.protot
 export type Pictures = Map<string, HTMLImageElement>;
 type Point = { x: number; y: number };
 
+// Action icons can load before the catalogue. Only the built-in roles have
+// portraits to wait for. Custom roles use the same plain card as playback.
+export function picturesReady(scene: NightScene, library: Record<string, Role> | undefined, pictures: Pictures) {
+  return !!library && scene.seats.every(s => !roleOf(library, s.roleId) || pictures.has(s.roleId));
+}
+
 function labelBackground(ctx: CanvasRenderingContext2D, x: number, y: number, width: number) {
   const r = Math.min(9, width / 2);
   ctx.beginPath();
@@ -33,11 +39,12 @@ function labelBackground(ctx: CanvasRenderingContext2D, x: number, y: number, wi
 }
 
 // Rasterize the app's own artwork once per role, rather than parsing SVG on every frame.
-export function loadPictures(container: HTMLElement, scene: NightScene, redraw: () => void) {
+export function loadPictures(container: HTMLElement, scene: NightScene, redraw: () => void, missingPortrait: () => void) {
   const pictures: Pictures = new Map();
   const load = (id: string, xml: string) => {
     const image = new Image();
     image.onload = () => { pictures.set(id, image); redraw(); };
+    if (!id.startsWith("#")) image.onerror = missingPortrait;
     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
   };
   container.querySelectorAll<SVGSVGElement>("[data-role] svg.ra").forEach(svg => {
