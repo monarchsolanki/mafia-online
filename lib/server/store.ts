@@ -124,7 +124,11 @@ export interface Store {
   /** Removes the guesses of seats no longer in the room (never the closing rows). A seat that is there is never touched, so
    *  this is safe to run late. A missing table has nothing to remove. */
   pruneGuesses(code: string): Promise<void>;
+  probeWills(): Promise<void>;
+  saveWill(code: string, seat: string, tok: string, edit: WillEdit): Promise<"saved" | "same" | "stale" | "gone" | "closed">;
+  getWill(code: string, game: string, seat: string, life: number): Promise<{ body: string; rev: number } | null>;
 }
+export interface WillEdit { game: string; life: number; rev: number; body: string }
 export interface Guess { game_id: string; seat_id: string; life: number; rev: number; mafia: string[]; winner: string | null }
 export interface ClosedGuess { seat: string; life: number; mafia: string[]; winner: string | null; rev: number; at: number }
 const sameGuess = (a: { mafia: string[]; winner: string | null }, b: { mafia: string[]; winner: string | null }) => JSON.stringify(a.mafia) === JSON.stringify(b.mafia) && (a.winner ?? null) === (b.winner ?? null);
@@ -149,6 +153,21 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
     try { return JSON.parse(text); } catch { throw new HttpError(502, `Supabase at ${host} sent an unexpected reply. Check that SUPABASE_URL is the Project URL (https://abcd1234.supabase.co).`); }
   }
   const q = encodeURIComponent;
+  async function clearPrivate(fn: string, table: string, code: string, seat: string, holder: string) {
+    try { return (await req("POST", "rpc/" + fn, { p_room: code, p_seat: seat, p_holder: holder })) === true; }
+    catch (e) {
+      if (!isMissing(e)) throw e;
+      // Old schema. The seat is held by the reset marker or a claim whose token hasn't left the server.
+      const filter = `room_code=eq.${q(code)}&seat_id=eq.${q(seat)}`;
+      const s = first(await req("GET", "seats?" + filter + "&select=token_hash"));
+      if (!s || s.token_hash !== holder) return false;
+      try {
+        const rows = await req("GET", table + "?" + filter + "&select=seat_id&limit=1");
+        if (!Array.isArray(rows) || rows.length) throw new HttpError(502, "The database needs an update before this seat can change hands. Run supabase/schema.sql again in Supabase.");
+      } catch (e2) { if (!isMissing(e2)) throw e2; }
+      return true;
+    }
+  }
   const first = (r: any) => (Array.isArray(r) && r[0]) || null;
   return {
     kind: "supabase",
@@ -241,21 +260,28 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       return { saved: r ? { mafia: r.mafia || [], winner: r.winner ?? null, rev: Number(r.rev) } : null, closed: Array.isArray(closing) && closing.length > 0 };
     },
     async clearSeat(code, seat, holder) {
-      try { return (await req("POST", "rpc/afterlife_clear", { p_room: code, p_seat: seat, p_holder: holder })) === true; }
-      catch (e) {
-        if (!isMissing(e)) throw e;
-        // an older schema. The caller holds the seat now (a reset's mark, or a claim whose token hasn't left yet), so no
-        // phone can save to it until this returns
-        const s = first(await req("GET", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=token_hash`));
-        if (!s || s.token_hash !== holder) return false;
-        // with no table there are no guesses. If this seat has some, they can't be cleared safely: refuse rather than
-        // hand them to the seat's next player
-        let rows: Row[] = [];
-        try { rows = await req("GET", `afterlife_guesses?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=seat_id&limit=1`); }
-        catch (e2) { if (!isMissing(e2)) throw e2; }
-        if (rows.length) throw new HttpError(502, "The database needs an update before this seat can change hands. Run supabase/schema.sql again in Supabase.");
-        return true;
-      }
+      // Either feature may have been installed first. Don't hand out a token until both are clear.
+      const cleared = await Promise.all([
+        clearPrivate("afterlife_clear", "afterlife_guesses", code, seat, holder),
+        clearPrivate("will_clear", "last_wills", code, seat, holder),
+      ]);
+      return cleared.every(Boolean);
+    },
+    async probeWills() {
+      await req("GET", "last_wills?select=room_code&limit=0");
+      await req("POST", "rpc/will_clear", { p_room: "", p_seat: "", p_holder: "" });
+      await req("POST", "rpc/will_save", { p_room: "", p_seat: "", p_tok: "", p_game: "", p_life: 0, p_rev: 1, p_body: "" });
+    },
+    async saveWill(code, seat, tok, edit) {
+      const result = await req("POST", "rpc/will_save", { p_room: code, p_seat: seat, p_tok: tok, p_game: edit.game, p_life: edit.life, p_rev: edit.rev, p_body: edit.body });
+      if (!["saved", "same", "stale", "gone", "closed"].includes(result)) throw new HttpError(502, "Couldn’t confirm the will. Try again.");
+      return result;
+    },
+    async getWill(code, game, seat, life) {
+      const rows = await req("GET", `last_wills?room_code=eq.${q(code)}&game_id=eq.${q(game)}&seat_id=eq.${q(seat)}&life=eq.${life}&select=body,rev`);
+      const r = first(rows);
+      if (!Array.isArray(rows) || (rows.length && (typeof r?.body !== "string" || !Number.isInteger(r.rev)))) throw new HttpError(502, "Couldn’t read the will. Try again.");
+      return r ? { body: r.body, rev: r.rev } : null;
     },
     async pruneGuesses(code) {
       try { await req("POST", "rpc/afterlife_prune", { p_room: code }); } catch (e) { if (!isMissing(e)) throw e; }
@@ -267,6 +293,7 @@ export function memoryStore(): Store {
   const rooms = new Map<string, Row>(), seats = new Map<string, Map<string, Row>>(), votes = new Map<string, Map<string, Row>>();
   const nightActs = new Map<string, Map<string, Row>>(), chats = new Map<string, Row[]>(); let chatSeq = 0;
   const hosts = new Map<string, Row>(), sessions = new Map<string, Row>(), items = new Map<string, Row>();
+  const wills = new Map<string, Map<string, WillEdit & { seat: string }>>();
   const guesses = new Map<string, Map<string, Row>>(); // room → "game|seat|life" → row; each method below runs in one step
   const guessesOf = (code: string) => { if (!guesses.has(code)) guesses.set(code, new Map()); return guesses.get(code)!; };
   const clone = <T,>(o: T): T => (o == null ? o : JSON.parse(JSON.stringify(o)));
@@ -278,12 +305,17 @@ export function memoryStore(): Store {
     async getRoom(code) { return clone(rooms.get(code)) || null; },
     async insertRoom(room) { if (rooms.has(room.code)) return false; rooms.set(room.code, Object.assign({ updated_at: now() }, clone(room))); return true; },
     async updateRoom(code, patch) { const r = rooms.get(code); if (r) Object.assign(r, clone(patch)); },
-    async deleteRoom(code) { rooms.delete(code); seats.delete(code); votes.delete(code); nightActs.delete(code); chats.delete(code); guesses.delete(code); },
+    async deleteRoom(code) { rooms.delete(code); seats.delete(code); votes.delete(code); nightActs.delete(code); chats.delete(code); guesses.delete(code); wills.delete(code); },
     async pruneRooms(beforeIso) { for (const [c, r] of rooms) if ((r.updated_at || "") < beforeIso) await store.deleteRoom(c); },
     async listSeats(code) { return [...seatsOf(code).values()].sort((a, b) => a.ord - b.ord).map(s => clone({ seat_id: s.seat_id, ord: s.ord, name: s.name, token_hash: s.token_hash, claimed_at: s.claimed_at, seen_at: s.seen_at })); },
     async getSeat(code, id) { return clone(seatsOf(code).get(id)) || null; },
     async upsertSeats(code, rows) { const m = seatsOf(code); for (const r of rows) { const cur = m.get(r.seat_id) || { seat_id: r.seat_id, token_hash: null, claimed_at: null, seen_at: null }; Object.assign(cur, clone({ ord: r.ord, name: r.name, view: r.view })); m.set(r.seat_id, cur); } },
-    async deleteSeatsExcept(code, keep) { const m = seatsOf(code); for (const id of [...m.keys()]) if (!keep.includes(id)) m.delete(id); },
+    async deleteSeatsExcept(code, keep) {
+      const m = seatsOf(code);
+      for (const id of [...m.keys()]) if (!keep.includes(id)) m.delete(id);
+      // Matches the foreign key on last_wills.
+      wills.get(code)?.forEach((row, k, rows) => { if (!m.has(row.seat)) rows.delete(k); });
+    },
     async claimSeat(code, id, tokenHash) { const s = seatsOf(code).get(id); if (!s || s.token_hash) return false; s.token_hash = tokenHash; s.claimed_at = now(); return true; },
     async swapSeatToken(code, id, from, to) { const s = seatsOf(code).get(id); if (!s || s.token_hash !== from) return false; s.token_hash = to; return true; },
     async patchSeat(code, id, patch) { const s = seatsOf(code).get(id); if (s) Object.assign(s, clone(patch)); },
@@ -318,6 +350,22 @@ export function memoryStore(): Store {
     async insertItem(row) { if (items.has(row.id)) return false; items.set(row.id, Object.assign({ created_at: now(), updated_at: now() }, clone(row))); return true; },
     async deleteItem(hostId, id) { const i = items.get(id); if (i && i.host_id === hostId) items.delete(id); },
     async countItems(hostId, kind) { let n = 0; for (const i of items.values()) if (i.host_id === hostId && i.kind === kind) n++; return n; },
+    async probeWills() { /* always there */ },
+    async saveWill(code, seat, tok, edit) {
+      const row = seatsOf(code).get(seat), view = row?.view;
+      if (!tok || row?.token_hash?.split(":")[0] !== tok) return "gone";
+      if (view?.alive !== true || view.game !== edit.game || !view.will?.open || view.will.game !== edit.game || view.will.life !== edit.life) return "closed";
+      if (!wills.has(code)) wills.set(code, new Map());
+      const rows = wills.get(code)!;
+      const k = [edit.game, seat, edit.life].join("|"), cur = rows.get(k);
+      if (cur && cur.rev >= edit.rev) return cur.rev === edit.rev && cur.body === edit.body ? "same" : "stale";
+      rows.set(k, { ...edit, seat });
+      return "saved";
+    },
+    async getWill(code, game, seat, life) {
+      const r = wills.get(code)?.get([game, seat, life].join("|"));
+      return r ? { body: r.body, rev: r.rev } : null;
+    },
     async probeAfterlife() { /* always there */ },
     async saveGuess(code, g, tok) {
       const m = guessesOf(code), seat = seatsOf(code).get(g.seat_id);
@@ -346,6 +394,7 @@ export function memoryStore(): Store {
     async clearSeat(code, seat, holder) {
       const s = seatsOf(code).get(seat); if (!s || s.token_hash !== holder) return false;
       const m = guessesOf(code); for (const [k, r] of m) if (r.seat_id === seat) m.delete(k);
+      wills.get(code)?.forEach((row, k, rows) => { if (row.seat === seat) rows.delete(k); });
       return true;
     },
     async pruneGuesses(code) {
@@ -402,7 +451,7 @@ export async function diagnose(): Promise<{ ok: boolean; storage: string; steps:
     ["rooms", () => store.getRoom("AAAAA")], ["seats", () => store.getSeat("AAAAA", "x")], ["votes", () => store.getVote("AAAAA", "x", "x")],
     ["night_actions", () => store.listNightActions("AAAAA", "x")], ["chat_messages", () => store.listChat("AAAAA", "x", 1)],
     ["hosts", () => store.getHostByName("~")], ["host_sessions", () => store.getSession("~")], ["host_items", () => store.countItems("00000000-0000-0000-0000-000000000000", "setup")],
-    ["afterlife_guesses", () => store.probeAfterlife()],
+    ["afterlife_guesses", () => store.probeAfterlife()], ["last_wills", () => store.probeWills()],
   ];
   for (const [table, probe] of probes) {
     try { await probe(); add(`Table “${table}”`, true, "reachable"); }

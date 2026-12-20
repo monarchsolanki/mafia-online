@@ -2,6 +2,7 @@
 // Supabase's REST API; plus the connection checker and the real route handlers.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import http from "node:http";
+import { willRoomSuite } from "./willsRoom";
 import { AddressInfo } from "node:net";
 import { describe, test, expect, beforeAll, afterAll } from "vitest";
 import { handleRoom } from "@/lib/server/rooms";
@@ -23,7 +24,7 @@ async function expectErr(p: Promise<unknown>, status: number) {
 
 // ---- a minimal PostgREST stand-in: eq / is.null / lt / not.in filters, select, order, upsert-merge, PATCH representation, DELETE
 function fakePostgrest() {
-  const db: Record<string, any[]> = { rooms: [], seats: [], votes: [], night_actions: [], chat_messages: [], hosts: [], host_sessions: [], host_items: [], afterlife_guesses: [] };
+  const db: Record<string, any[]> = { rooms: [], seats: [], votes: [], night_actions: [], chat_messages: [], hosts: [], host_sessions: [], host_items: [], afterlife_guesses: [], last_wills: [] };
   const keys: Record<string, string[]> = { rooms: ["code"], seats: ["room_code", "seat_id"], votes: ["room_code", "seat_id", "vote_key"], night_actions: ["room_code", "night_key", "step_key"], chat_messages: ["id"], hosts: ["id"], host_sessions: ["token_hash"], host_items: ["id"], afterlife_guesses: ["room_code", "game_id", "seat_id", "life"] };
   let seq = 0;
   const unique: Record<string, string[]> = { hosts: ["username"] };
@@ -31,6 +32,23 @@ function fakePostgrest() {
   const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "not.is" ? (val === "null" ? row[col] != null : false) : op === "lt" ? String(row[col]) < val : op === "not.in" ? !val.includes(String(row[col])) : true);
   // the afterlife's SQL functions (supabase/schema.sql), each one step like the database's lock makes them
   const rpc: Record<string, (a: any) => any> = {
+    will_save(a) {
+      const seat = db.seats.find(s => s.room_code === a.p_room && s.seat_id === a.p_seat);
+      if (!seat || !a.p_tok || seat.token_hash?.split(":")[0] !== a.p_tok) return "gone";
+      const v = seat.view, w = v?.will;
+      if (!v?.alive || v.game !== a.p_game || !w?.open || w.game !== a.p_game || w.life !== a.p_life) return "closed";
+      const row = db.last_wills.find(r => r.room_code === a.p_room && r.seat_id === a.p_seat && r.game_id === a.p_game && r.life === a.p_life);
+      if (row && row.rev >= a.p_rev) return row.rev === a.p_rev && row.body === a.p_body ? "same" : "stale";
+      if (row) Object.assign(row, { rev: a.p_rev, body: a.p_body });
+      else db.last_wills.push({ room_code: a.p_room, seat_id: a.p_seat, game_id: a.p_game, life: a.p_life, rev: a.p_rev, body: a.p_body });
+      return "saved";
+    },
+    will_clear(a) {
+      const seat = db.seats.find(s => s.room_code === a.p_room && s.seat_id === a.p_seat);
+      if (!seat || seat.token_hash !== a.p_holder) return false;
+      db.last_wills = db.last_wills.filter(r => r.room_code !== a.p_room || r.seat_id !== a.p_seat);
+      return true;
+    },
     afterlife_save(a) {
       const rows = db.afterlife_guesses, same = (r: any) => r.room_code === a.p_room && r.game_id === a.p_game;
       const seat = db.seats.find(r => r.room_code === a.p_room && r.seat_id === a.p_seat);
@@ -76,7 +94,7 @@ function fakePostgrest() {
       if (!req.headers.apikey) return send(401, { message: "no apikey" });
       if (table.startsWith("rpc/")) {
         const fn = rpc[table.slice(4)];
-        if (!fn || req.method !== "POST" || !db.afterlife_guesses) return send(404, { code: "PGRST202", message: `Could not find the function public.${table.slice(4)} in the schema cache` });
+        if (!fn || req.method !== "POST" || !(table.startsWith("rpc/will_") ? db.last_wills : db.afterlife_guesses)) return send(404, { code: "PGRST202", message: `Could not find the function public.${table.slice(4)} in the schema cache` });
         const out = fn(JSON.parse(body || "{}")); return out === null ? send(204, null) : send(200, out);
       }
       if (!db[table]) return send(404, { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` });
@@ -109,7 +127,8 @@ function fakePostgrest() {
       if (req.method === "PATCH") { const p = JSON.parse(body); const hit = rows.filter(r => match(r, filters)); hit.forEach(r => Object.assign(r, p)); return send(200, prefer.includes("return=representation") ? hit : null); }
       if (req.method === "DELETE") {
         const del = rows.filter(r => match(r, filters)); db[table] = rows.filter(r => !del.includes(r));
-        if (table === "rooms") for (const r of del) for (const t of ["seats", "votes", "night_actions", "chat_messages", "afterlife_guesses"]) db[t] = db[t].filter(s => s.room_code !== r.code);
+        if (table === "rooms") for (const r of del) for (const t of ["seats", "votes", "night_actions", "chat_messages", "afterlife_guesses", "last_wills"]) if (db[t]) db[t] = db[t].filter(s => s.room_code !== r.code);
+        if (table === "seats" && db.last_wills) db.last_wills = db.last_wills.filter(r => !del.some(s => s.room_code === r.room_code && s.seat_id === r.seat_id));
         if (table === "hosts") for (const r of del) { db.host_sessions = db.host_sessions.filter(s => s.host_id !== r.id); db.host_items = db.host_items.filter(s => s.host_id !== r.id); }
         return send(204, null);
       }
@@ -282,7 +301,7 @@ function roomSuite(label: string, makeStore: () => Store) {
   test(`${label}: afterlife — guesses save as revisions, stay private, close once and reopen on undo`, async () => {
     const store = makeStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
-    expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: true });
+    expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: true, wills: true });
     const { code, hostSecret } = await call("POST", { action: "create" });
     const seats = [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }, { id: "p3", name: "Aman" }, { id: "p4", name: "Dev" }];
     const both = [{ id: "p2", name: "Rahul" }, { id: "p3", name: "Aman" }];
@@ -607,6 +626,7 @@ function roomSuite(label: string, makeStore: () => Store) {
 
 describe("memory store", () => {
   roomSuite("memory", () => memoryStore());
+  willRoomSuite("memory", () => memoryStore());
 });
 
 describe("Supabase REST stand-in", () => {
@@ -614,6 +634,7 @@ describe("Supabase REST stand-in", () => {
   beforeAll(async () => { fake = await fakePostgrest(); withEnv({ SUPABASE_URL: fake.url, SUPABASE_SECRET_KEY: "sb_secret_test" }); });
   afterAll(() => { fake.close(); withEnv({}); });
   roomSuite("supabase-REST", () => getStore());
+  willRoomSuite("supabase-REST", () => getStore());
   test("REST: atomic claim, seat pruning and item ownership use the expected filters", () => {
     expect(fake.seen.some(s => /seats\?on_conflict=room_code,seat_id/.test(s))).toBe(true);
     expect(fake.seen.some(s => /token_hash=is\.null/.test(s))).toBe(true);
@@ -631,7 +652,7 @@ describe("Supabase REST stand-in", () => {
     try {
       const store = getStore();
       const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
-      expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: false });
+      expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: false, wills: true });
       const { code, hostSecret } = await call("POST", { action: "create" });
       const seats = [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }];
       const views = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
@@ -654,11 +675,11 @@ describe("Supabase REST stand-in", () => {
     const clear = fake.rpc.afterlife_clear; delete fake.rpc.afterlife_clear;
     try {
       const store = getStore();
-      expect((await handleRoom(store, "GET", { action: "config" }, {})).features).toEqual({ afterlife: false });
+      expect((await handleRoom(store, "GET", { action: "config" }, {})).features).toEqual({ afterlife: false, wills: true });
       const d = await diagnose();
       expect(d.steps.find(s => s.name === "Table “afterlife_guesses”")).toMatchObject({ ok: false, fix: expect.stringContaining("supabase/schema.sql") });
     } finally { fake.rpc.afterlife_clear = clear; }
-    expect((await handleRoom(getStore(), "GET", { action: "config" }, {})).features).toEqual({ afterlife: true });
+    expect((await handleRoom(getStore(), "GET", { action: "config" }, {})).features).toEqual({ afterlife: true, wills: true });
   });
   test("REST: a room already using the afterlife on the earlier schema never passes guesses to the seat's next player", async () => {
     const store = getStore();
@@ -689,6 +710,49 @@ describe("Supabase REST stand-in", () => {
     // once the schema is run again, the next player starts empty
     const next = (await claim()).token;
     expect((await call("GET", { action: "view", code, seat: "p1", token: next })).afterlife).toEqual({ saved: null, closed: false });
+  });
+  test("REST: old, afterlife-only and wills-only schemas enable exactly the available features", async () => {
+    const store = getStore();
+    const flags = async () => (await handleRoom(store, "GET", { action: "config" }, {})).features;
+    const { last_wills, afterlife_guesses } = fake.db;
+    try {
+      delete fake.db.last_wills;
+      expect(await flags()).toEqual({ afterlife: true, wills: false });
+      expect((await diagnose()).steps.filter(s => !s.ok).map(s => s.name)).toEqual(["Table “last_wills”"]);
+      delete fake.db.afterlife_guesses;
+      expect(await flags()).toEqual({ afterlife: false, wills: false });
+      const host = await handleRoom(store, "POST", { action: "create" }, {});
+      await handleRoom(store, "POST", { action: "sync" }, { ...host, seats: [{ id: "p1", name: "Omar" }] });
+      expect((await handleRoom(store, "POST", { action: "claim" }, { code: host.code, seatId: "p1" })).token).toBeTruthy();
+      fake.db.last_wills = last_wills;
+      expect(await flags()).toEqual({ afterlife: false, wills: true });
+    } finally { Object.assign(fake.db, { last_wills, afterlife_guesses }); }
+    expect(await flags()).toEqual({ afterlife: true, wills: true });
+  });
+  test("REST: missing will cleanup prevents a seat changing hands with a private draft", async () => {
+    const store = getStore();
+    const post = (action: string, b: object) => handleRoom(store, "POST", { action }, b);
+    const host = await post("create", {});
+    const { code } = host;
+    const seat = "p1", game = "g1", life = 0;
+    const seats = [{ id: seat, name: "Omar" }];
+    const views = { p1: { game, alive: true, will: { game, life, open: true, max: 300 } } };
+    await post("sync", { ...host, seats, views });
+    const claim = () => post("claim", { code, seatId: seat });
+    const reset = () => post("resetSeat", { ...host, seatId: seat });
+    const { token } = await claim();
+    await post("will", { code, token, seat, game, life, body: "Private draft", rev: 1 });
+    const clear = fake.rpc.will_clear;
+    delete fake.rpc.will_clear;
+    try {
+      expect((await handleRoom(store, "GET", { action: "config" }, {})).features).toEqual({ afterlife: true, wills: false });
+      await expectErr(reset(), 502);
+      await expectErr(claim(), 409);
+    } finally { fake.rpc.will_clear = clear; }
+    await reset();
+    const next = await claim();
+    const reply = await handleRoom(store, "GET", { action: "view", code, seat, token: next.token }, {});
+    expect(reply.will.saved).toBeNull();
   });
   test("diagnose: healthy, missing tables, rejected key, paused, origin down, unreachable", async () => {
     let d = await diagnose();
