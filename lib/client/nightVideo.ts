@@ -64,6 +64,9 @@ export async function recordClip(canvas: HTMLCanvasElement, duration: number, pa
   const mimeType = typeof MediaRecorder !== "undefined" && recordingType(t => MediaRecorder.isTypeSupported(t));
   if (!canvas.captureStream || !mimeType) throw new Error("MP4 unavailable");
   if (signal.aborted) throw signal.reason;
+  // The save screen may be paused anywhere. Replace that preview with the
+  // opening frame, including the chosen privacy setting, before capturing.
+  paint(0);
   const fps = 24;
   const stream = canvas.captureStream(fps);
   let frame = 0;

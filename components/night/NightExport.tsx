@@ -10,38 +10,52 @@ import styles from "./night.module.css";
 
 // Only built-in RoleArt SVGs and action icons from loadPictures. No player
 // photos, custom role artwork or screen capture enter the recording.
-export interface NightArt { library: Record<string, Role>; pictures: Pictures }
+export interface NightArt {
+  library: Record<string, Role>;
+  pictures: Pictures;
+  status: "loading" | "ready" | "missing";
+}
 interface Props {
   scene: NightScene;
   story?: GameStory | null;
   art: NightArt;
   reduced: boolean;
+  previewAt: number;
   restart: () => void;
   close: () => void;
 }
 interface Output { file: File; url: string; shareable: boolean }
 
-export function NightExport({ scene, story, art, reduced, restart, close }: Props) {
+export function NightExport({ scene, story, art, reduced, previewAt, restart, close }: Props) {
   const preview = useRef<HTMLCanvasElement>(null);
   const active = useRef<AbortController | null>(null);
   const [hide, setHide] = useState(false);
   const [output, setOutput] = useState<Output | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  const [timedOut, setTimedOut] = useState(false);
+  const waiting = art.status === "loading" && !timedOut;
   const duration = nightMs(scene);
   const busy = remaining !== null;
   const picture = output?.file.type === "image/png";
 
-  // Keep the original last frame on the phone until a new export starts.
+  // A stalled download must leave the picture fallback reachable offline.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setTimedOut(true), 8000);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
+  // Hold the paused frame here. The file always starts at the opening.
   useEffect(() => {
     if (busy || output) return;
     const ctx = preview.current?.getContext("2d");
     if (ctx) {
       try {
-        drawNight(ctx, scene, art.pictures, art.library, duration, reduced, getComputedStyle(document.body).fontFamily, false);
+        drawNight(ctx, scene, art.pictures, art.library, previewAt, reduced, getComputedStyle(document.body).fontFamily, false);
       } catch { setNotice("Preview unavailable. Try saving the night."); }
     }
-  }, [busy, output, art, scene, reduced, duration]);
+  }, [busy, output, art.pictures, art.library, scene, reduced, previewAt]);
 
   useEffect(() => {
     if (output) return () => URL.revokeObjectURL(output.url);
@@ -70,7 +84,7 @@ export function NightExport({ scene, story, art, reduced, restart, close }: Prop
 
   async function save() {
     const canvas = preview.current;
-    if (!canvas || active.current) return;
+    if (!canvas || active.current || waiting) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -79,6 +93,7 @@ export function NightExport({ scene, story, art, reduced, restart, close }: Prop
     try {
       let file: File;
       try {
+        if (art.status !== "ready") throw new Error("Role pictures unavailable");
         const copy = sceneForFile(scene, hide);
         // Reset the previous preview BEFORE captureStream, including pixels
         // under the labels. Never reuse the named replay's cached background.
@@ -99,7 +114,6 @@ export function NightExport({ scene, story, art, reduced, restart, close }: Prop
           if (reduced && layer) ctx.drawImage(base, 0, 0, 1, 1, 0, 0, 1, 1);
           setRemaining(Math.ceil((duration - ms) / 1000));
         };
-        paint(0);
         file = await recordClip(canvas, duration, paint, signal);
       } catch {
         if (signal.aborted) return;
@@ -149,7 +163,9 @@ export function NightExport({ scene, story, art, reduced, restart, close }: Prop
           <p className="small muted" role="status">
             {notice || (output ? (picture ? "This phone couldn’t record an MP4. Share this picture instead."
               : "MP4 · " + (output.file.size / 1_000_000).toFixed(2) + " MB · Ready to share")
-              : "Takes " + Math.ceil(duration / 1000) + " seconds on this phone.")}
+              : waiting ? "Loading role pictures…"
+              : art.status !== "ready" ? "Role pictures couldn’t load. Save a picture instead."
+              : "Records from the start in " + Math.ceil(duration / 1000) + " seconds.")}
           </p>
           {output ? <>
             {!output.shareable && <p className="small">Download the file to send it in WhatsApp.</p>}
@@ -157,7 +173,9 @@ export function NightExport({ scene, story, art, reduced, restart, close }: Prop
               {output.shareable && <button className="btn primary" onClick={share}><Icon name="share" />Share</button>}
               <a className={output.shareable ? "btn" : "btn primary"} href={output.url} download={output.file.name}><Icon name="download" />Download</a>
             </div>
-          </> : <button className="btn block primary" onClick={save}><Icon name="download" />Save as a video</button>}
+          </> : <button className="btn block primary" disabled={waiting} onClick={save}>
+            <Icon name="download" />{waiting || art.status === "ready" ? "Save as a video" : "Save a picture"}
+          </button>}
           <div className={styles.actions}>
             <button className="btn ghost" onClick={restart}><Icon name="restart" />Restart</button>
             <button className="btn ghost" onClick={close}>Done<Icon name="check" /></button>

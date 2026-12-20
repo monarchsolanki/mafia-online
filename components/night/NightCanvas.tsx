@@ -5,7 +5,7 @@ import type { GameStory, NightScene, Role } from "@/lib/engine/engine";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { Icon } from "@/components/ui/Icon";
 import { nightMs } from "@/lib/client/nightPlayback";
-import { drawNight, loadPictures, roleOf, type NightLayer, type Pictures } from "./drawNight";
+import { drawNight, loadPictures, picturesReady, roleOf, type NightLayer, type Pictures } from "./drawNight";
 import { NightExport, type NightArt } from "./NightExport";
 import styles from "./night.module.css";
 
@@ -14,21 +14,64 @@ interface Props extends Playback {
   scene: NightScene;
   wide?: boolean;
   reduced: boolean;
-  onFinish?: (art: NightArt) => void;
+  onFinish?: () => void;
 }
 
-export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, reduced, onFinish }: Props) {
+// Keep the loader mounted when a phone switches from watching to saving.
+// A tap can arrive while the catalogue or individual portraits are in flight.
+function useNightArt(scene: NightScene) {
+  const artwork = useRef<HTMLDivElement>(null);
+  const [library, setLibrary] = useState<Record<string, Role>>();
+  const [pictures, setPictures] = useState<Pictures>(() => new Map());
+  const [missing, setMissing] = useState(false);
+  const roles = [...new Set(scene.seats.map(s => s.roleId))];
+  const artKey = JSON.stringify([roles, scene.beats.map(b => b.kind)]);
+
+  // The host already has the engine offline. Other screens only need the
+  // role catalogue when watching. Plain cards still work if the load fails.
+  useEffect(() => {
+    import("@/lib/engine/engine").then(m => setLibrary(m.default.LIBMAP)).catch(() => setMissing(true));
+  }, []);
+
+  useEffect(() => {
+    let live = true, pending = 0;
+    const loaded = loadPictures(artwork.current!, scene, () => {
+      if (live && !pending) pending = requestAnimationFrame(() => {
+        pending = 0;
+        setPictures(new Map(loaded));
+      });
+    }, () => { if (live) setMissing(true); });
+    return () => { live = false; cancelAnimationFrame(pending); };
+  }, [artKey, library]);
+
+  const art: NightArt = {
+    pictures, library: library ?? {},
+    status: picturesReady(scene, library, pictures) ? "ready" : missing ? "missing" : "loading",
+  };
+  const source = (
+    <div hidden ref={artwork}>
+      {roles.map(id => {
+        const role = library && roleOf(library, id);
+        return role && <div data-role={id} key={id}><RoleArt id={id} team={role.team} icon={role.icon} name={role.name} still /></div>;
+      })}
+    </div>
+  );
+  return { art, source };
+}
+
+export function NightCanvas(props: Props) {
+  const { art, source } = useNightArt(props.scene);
+  return <>{source}<NightFrames {...props} art={art} /></>;
+}
+
+function NightFrames({ scene, playing, stepAt, heldMs, wide = false, reduced, onFinish, art }: Props & { art: NightArt }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const background = useRef<HTMLCanvasElement | null>(null);
   const [scale, setScale] = useState(1);
-  const artwork = useRef<HTMLDivElement>(null);
   const [caption, setCaption] = useState("");
   const [failed, setFailed] = useState(false);
-  const [library, setLibrary] = useState<Record<string, Role>>({});
-  const [pictures, setPictures] = useState<Pictures>(() => new Map());
-  const finish = useEffectEvent(() => onFinish?.({ pictures, library }));
-  const roles = [...new Set(scene.seats.map(s => s.roleId))];
-  const artKey = JSON.stringify([roles, scene.beats.map(b => b.kind)]);
+  const { library, pictures } = art;
+  const finish = useEffectEvent(() => onFinish?.());
 
   useEffect(() => {
     const el = surface.current!;
@@ -46,23 +89,6 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
       window.removeEventListener("resize", resize);
     };
   }, [wide]);
-
-  // The host already has the engine offline. Other screens only need the
-  // role catalogue when watching. Plain cards still work if the load fails.
-  useEffect(() => {
-    import("@/lib/engine/engine").then(m => setLibrary(m.default.LIBMAP)).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    let live = true, pending = 0;
-    const loaded = loadPictures(artwork.current!, scene, () => {
-      if (live && !pending) pending = requestAnimationFrame(() => {
-        pending = 0;
-        setPictures(new Map(loaded));
-      });
-    });
-    return () => { live = false; cancelAnimationFrame(pending); };
-  }, [artKey, library]);
 
   useEffect(() => {
     if (failed) return;
@@ -102,12 +128,6 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
 
   return (
     <div className={wide ? styles.wide : styles.screen}>
-      <div hidden ref={artwork}>
-        {roles.map(id => {
-          const role = roleOf(library, id);
-          return role && <div data-role={id} key={id}><RoleArt id={id} team={role.team} icon={role.icon} name={role.name} still /></div>;
-        })}
-      </div>
       <canvas ref={surface} width={(wide ? 1760 : 720) * scale} height={(wide ? 840 : 1080) * scale} role="img" aria-label={"Night " + scene.night + ". " + caption} />
       <span className="sr" aria-live="polite">{caption}</span>
       {failed ? <span role="status" className={styles.paused}>Animation unavailable</span>
@@ -116,7 +136,7 @@ export function NightCanvas({ scene, playing, stepAt, heldMs, wide = false, redu
   );
 }
 
-function NightPlayer({ scene: selected, story, close }: { scene: NightScene; story?: GameStory | null; close: () => void }) {
+export function NightPlayer({ scene: selected, story, close }: { scene: NightScene; story?: GameStory | null; close: () => void }) {
   // A room poll repeats the same night. A different choice remounts this player.
   const [scene] = useState(selected);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -124,7 +144,12 @@ function NightPlayer({ scene: selected, story, close }: { scene: NightScene; sto
   const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [clock, setClock] = useState<Playback>(() => ({ playing: true, stepAt: Date.now(), heldMs: 0 }));
   const length = nightMs(scene);
-  const [art, setArt] = useState<NightArt | null>(null);
+  const { art, source } = useNightArt(scene);
+  const [saving, setSaving] = useState(false);
+  function openSave() {
+    pause();
+    setSaving(true);
+  }
   function pause() {
     const now = Date.now();
     setClock(c => c.playing ? { ...c, playing: false, heldMs: Math.min(length, now - c.stepAt) } : c);
@@ -143,7 +168,7 @@ function NightPlayer({ scene: selected, story, close }: { scene: NightScene; sto
     };
   }, []);
   function play(offset: number) {
-    setArt(null);
+    setSaving(false);
     setClock({ playing: true, stepAt: Date.now() - offset, heldMs: 0 });
   }
   const panel = (
@@ -163,14 +188,17 @@ function NightPlayer({ scene: selected, story, close }: { scene: NightScene; sto
         <h2 className="subtitle">Night of the game</h2>
         <button className="iconbtn" aria-label="Close night" onClick={close}><Icon name="x" /></button>
       </div>
-      {art ? <NightExport scene={scene} story={story} art={art} reduced={reduced} restart={() => play(0)} close={close} /> : <>
-        <NightCanvas scene={scene} reduced={reduced} {...clock} onFinish={setArt} />
-        <div className={styles.bar}>
+      {source}
+      {saving ? <NightExport scene={scene} story={story} art={art} reduced={reduced}
+        previewAt={clock.heldMs} restart={() => play(0)} close={close} /> : <>
+        <NightFrames scene={scene} reduced={reduced} {...clock} art={art} onFinish={openSave} />
+        <div className={styles.controls}>
           <button className="btn ghost" onClick={() => play(0)}><Icon name="restart" />Restart</button>
           <button className="btn primary" onClick={() => clock.playing ? pause() : play(clock.heldMs)}>
             <Icon name={clock.playing ? "pause" : "play"} />
             {clock.playing ? "Pause" : "Play"}
           </button>
+          <button className="btn" onClick={openSave}><Icon name="download" />Save as a video</button>
         </div>
       </>}
     </dialog>

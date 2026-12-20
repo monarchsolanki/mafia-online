@@ -170,3 +170,16 @@ test("a later drawing error stops recording and releases its stream", async () =
   await expect(clip).rejects.toThrow("paint");
   expect(stopTrack).toHaveBeenCalledOnce();
 });
+
+test("capture starts on frame zero even when Save was opened partway through a night", async () => {
+  const { surface, advance } = recording();
+  const start = surface.captureStream;
+  let preview = 12_500;
+  const first = vi.fn();
+  surface.captureStream = () => { first(preview); return start(); };
+  const clip = recordClip(surface, 20_000, ms => { preview = ms; }, new AbortController().signal);
+  advance(20_000);
+  await clip;
+  expect(first).toHaveBeenCalledWith(0);
+  expect(preview).toBe(20_000);
+});
