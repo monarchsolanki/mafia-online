@@ -166,8 +166,10 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!isPost) fail(405, "Use POST.");
       const room = await hostRoom(store, b);
       if (!validId(b.seatId)) fail(400, "Bad seat.");
+      // free the seat first, so the old phone can't save again, then clear what it saved. If clearing fails, say so:
+      // the next claim clears it again before it hands out a token.
       await store.patchSeat(room.code, b.seatId, { token_hash: null, claimed_at: null, seen_at: null });
-      try { await store.deleteGuesses(room.code, { seat: b.seatId }); } catch { /* no table yet */ }
+      await store.deleteGuesses(room.code, { seat: b.seatId });
       return { ok: true };
     }
     case "close": {
@@ -189,8 +191,13 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!validId(b.seatId)) fail(400, "Bad seat.");
       const seat = await store.getSeat(code, b.seatId);
       if (!seat) fail(404, "That name is no longer in the game.");
-      const token = newSecret(), pin = newPin();
-      if (!(await store.claimSeat(code, b.seatId, packSeat(sha(token), pinHash(code, b.seatId, pin), 0)))) fail(409, `Someone has already joined as ${seat!.name}. If it was you on another phone, use your PIN. If not, ask the Game Master to reset that seat.`);
+      const token = newSecret(), pin = newPin(), packed = packSeat(sha(token), pinHash(code, b.seatId, pin), 0);
+      if (!(await store.claimSeat(code, b.seatId, packed))) fail(409, `Someone has already joined as ${seat!.name}. If it was you on another phone, use your PIN. If not, ask the Game Master to reset that seat.`);
+      // a new person starts with nothing private left from whoever held the seat before (a reset, or a removed seat added
+      // back). Cleared before the token leaves: nobody holds it yet, and an old token can no longer save. If clearing fails,
+      // the seat is let go again. A PIN rejoin is the same person, so it keeps everything.
+      try { await store.deleteGuesses(code, { seat: b.seatId }); }
+      catch (e) { await store.swapSeatToken(code, b.seatId, packed, null).catch(() => { /* the Game Master can reset it */ }); throw e; }
       return { token, name: seat!.name, pin };
     }
     case "rejoin": {
@@ -292,7 +299,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!isPost) fail(405, "Use POST.");
       const code = cleanCode(b.code);
       const seat = await playerSeat(store, code, b.seat, b.token);
-      const r = await store.saveGuess(code, await checkGuess(store, code, seat, b));
+      const r = await store.saveGuess(code, await checkGuess(store, code, seat, b), parseSeat(seat.token_hash).tok);
+      if (r.result === "gone") fail(403, "seat-reset");
       if (r.result === "closed") fail(409, GAME_OVER);
       if (r.result === "stale") fail(409, "A newer change is already saved.");
       return { ok: true, rev: r.rev };

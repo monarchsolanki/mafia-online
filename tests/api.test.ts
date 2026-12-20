@@ -6,6 +6,7 @@ import { AddressInfo } from "node:net";
 import { describe, test, expect, beforeAll, afterAll } from "vitest";
 import { handleRoom } from "@/lib/server/rooms";
 import { memoryStore, getStore, config, diagnose, type Store } from "@/lib/server/store";
+import { HttpError } from "@/lib/server/http";
 import { signup, login, recover, currentHost, sessionCookie, COOKIE } from "@/lib/server/auth";
 import { saveItem, listItems, getItem, deleteItem } from "@/lib/server/library";
 
@@ -32,6 +33,8 @@ function fakePostgrest() {
   const rpc: Record<string, (a: any) => any> = {
     afterlife_save(a) {
       const rows = db.afterlife_guesses, same = (r: any) => r.room_code === a.p_room && r.game_id === a.p_game;
+      const seat = db.seats.find(r => r.room_code === a.p_room && r.seat_id === a.p_seat);
+      if (!seat || !seat.token_hash || !a.p_tok || String(seat.token_hash).split(":")[0] !== a.p_tok) return { result: "gone", rev: 0 };
       if (rows.some(r => same(r) && r.seat_id === "*")) return { result: "closed", rev: 0 };
       const cur = rows.find(r => same(r) && r.seat_id === a.p_seat && r.life === a.p_life);
       if (cur && (a.p_rev < cur.rev || (a.p_rev === cur.rev && (JSON.stringify(cur.mafia) !== JSON.stringify(a.p_mafia) || cur.winner !== a.p_winner)))) return { result: "stale", rev: cur.rev };
@@ -374,6 +377,58 @@ function roomSuite(label: string, makeStore: () => Store) {
     expect((await close("g2")).guesses).toEqual([]);
     await call("POST", { action: "close" }, { code, hostSecret });
     await expectErr(close(), 404);
+  });
+
+  test(`${label}: afterlife — a reset or removed seat never hands its guesses on, even when the clean-up fails or a save races it`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
+    const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
+    const guess = (token: string, rev: number) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev, mafia: [], winner: "town" });
+    const back = async (token: string) => (await call("GET", { action: "view", code, seat: "p1", token })).afterlife;
+    const reset = () => call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" });
+    const broken = (fn: keyof Store) => { const real = (store as any)[fn]; (store as any)[fn] = async () => { throw new HttpError(502, "The database is busy."); }; return () => { (store as any)[fn] = real; }; };
+    const empty = { saved: null, closed: false };
+    await sync();
+
+    // the clean-up fails during a reset: the reset says so, a claim waits for it, and the next person starts empty
+    let token = (await claim()).token;
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    let fix = broken("deleteGuesses");
+    await expectErr(reset(), 502);
+    await expectErr(claim(), 502);
+    expect((await call("GET", { action: "seats", code })).seats.find((x: any) => x.id === "p1").claimed).toBe(false);
+    fix();
+    await expectErr(guess(token, 2), 403);
+    token = (await claim()).token;
+    expect(await back(token)).toEqual(empty);
+
+    // a save checked before a reset lands after it and after the next claim: refused, and nothing reaches the new player
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    const save = store.saveGuess; let next = "";
+    (store as any).saveGuess = async (...a: any[]) => { await reset(); next = (await claim()).token; return (save as any).apply(store, a); };
+    await expectErr(guess(token, 2), 403);
+    (store as any).saveGuess = save;
+    expect(await back(next)).toEqual(empty);
+
+    // removed while the clean-up fails, then added back: the old phone is out and the next person starts empty
+    expect(await guess(next, 1)).toEqual({ ok: true, rev: 1 });
+    fix = broken("deleteGuesses");
+    await sync([seats[1]]);
+    fix();
+    await sync();
+    await expectErr(guess(next, 2), 403);
+    const c = await claim();
+    expect(await back(c.token)).toEqual(empty);
+
+    // a PIN rejoin is the same player, so their guesses stay; a claim on a taken seat touches nothing
+    expect(await guess(c.token, 1)).toEqual({ ok: true, rev: 1 });
+    const moved = (await call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c.pin })).token;
+    await expectErr(claim(), 409);
+    expect((await back(moved)).saved).toEqual({ mafia: [], winner: "town", rev: 1 });
   });
 
   test(`${label}: host accounts — sign up, log in, lock out, recover, sessions`, async () => {

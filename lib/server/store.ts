@@ -80,7 +80,7 @@ export interface Store {
   deleteSeatsExcept(code: string, keep: string[]): Promise<void>;
   claimSeat(code: string, id: string, tokenHash: string): Promise<boolean>;
   /** Replace a seat's token hash only if it still holds `from` — so two requests can never both act on the same state. */
-  swapSeatToken(code: string, id: string, from: string, to: string): Promise<boolean>;
+  swapSeatToken(code: string, id: string, from: string, to: string | null): Promise<boolean>;
   patchSeat(code: string, id: string, patch: Row): Promise<void>;
   listVotes(code: string, key: string): Promise<Row[]>;
   getVote(code: string, id: string, key: string): Promise<Row | null>;
@@ -111,12 +111,13 @@ export interface Store {
   // game's closing row, which keeps the list the Game Master's phone scored. Saving, closing and opening never interleave.
   /** Throws if the table is missing. */
   probeAfterlife(): Promise<void>;
-  saveGuess(code: string, g: Guess): Promise<{ result: "saved" | "same" | "stale" | "closed"; rev: number }>;
+  /** Saves only while the seat still holds `tok` (its token's sha), checked in the same step, so no save lands after a reset or a removal. */
+  saveGuess(code: string, g: Guess, tok: string): Promise<{ result: "saved" | "same" | "stale" | "closed" | "gone"; rev: number }>;
   /** Every guess for the game, stored the first time so later calls answer the same. Null when the table is missing. */
   closeGuesses(code: string, game: string): Promise<ClosedGuess[] | null>;
   openGuesses(code: string, game: string): Promise<void>;
   getGuess(code: string, game: string, seat: string, life: number): Promise<{ saved: { mafia: string[]; winner: string | null; rev: number } | null; closed: boolean }>;
-  /** Remove seats' guesses (never the closing rows): those not in `keep`, or one seat's. */
+  /** Remove seats' guesses (never the closing rows): those not in `keep`, or one seat's. A missing table has none to remove. */
   deleteGuesses(code: string, which: { keep: string[] } | { seat: string }): Promise<void>;
 }
 export interface Guess { game_id: string; seat_id: string; life: number; rev: number; mafia: string[]; winner: string | null }
@@ -212,9 +213,9 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
     async deleteItem(hostId, id) { await req("DELETE", `host_items?host_id=eq.${q(hostId)}&id=eq.${q(id)}`, undefined, "return=minimal"); },
     async countItems(hostId, kind) { const r = await req("GET", `host_items?host_id=eq.${q(hostId)}&kind=eq.${q(kind)}&select=id`); return Array.isArray(r) ? r.length : 0; },
     async probeAfterlife() { await req("GET", "afterlife_guesses?select=room_code&limit=0"); },
-    async saveGuess(code, g) {
-      const r = await req("POST", "rpc/afterlife_save", { p_room: code, p_game: g.game_id, p_seat: g.seat_id, p_life: g.life, p_rev: g.rev, p_mafia: g.mafia, p_winner: g.winner });
-      if (!r || !["saved", "same", "stale", "closed"].includes(r.result)) throw new HttpError(502, "Supabase sent an unexpected reply. Run supabase/schema.sql again.");
+    async saveGuess(code, g, tok) {
+      const r = await req("POST", "rpc/afterlife_save", { p_room: code, p_game: g.game_id, p_seat: g.seat_id, p_tok: tok, p_life: g.life, p_rev: g.rev, p_mafia: g.mafia, p_winner: g.winner });
+      if (!r || !["saved", "same", "stale", "closed", "gone"].includes(r.result)) throw new HttpError(502, "Supabase sent an unexpected reply. Run supabase/schema.sql again.");
       return { result: r.result, rev: Number(r.rev) || 0 };
     },
     async closeGuesses(code, game) {
@@ -232,7 +233,8 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
     },
     async deleteGuesses(code, which) {
       const f = "seat" in which ? `&seat_id=eq.${q(which.seat)}` : which.keep.length ? `&seat_id=not.in.(${which.keep.map(q).join(",")})` : "";
-      await req("DELETE", `afterlife_guesses?room_code=eq.${q(code)}&closed=is.null${f}`, undefined, "return=minimal");
+      try { await req("DELETE", `afterlife_guesses?room_code=eq.${q(code)}&closed=is.null${f}`, undefined, "return=minimal"); }
+      catch (e) { if (!isMissing(e)) throw e; }
     },
   };
 }
@@ -293,8 +295,9 @@ export function memoryStore(): Store {
     async deleteItem(hostId, id) { const i = items.get(id); if (i && i.host_id === hostId) items.delete(id); },
     async countItems(hostId, kind) { let n = 0; for (const i of items.values()) if (i.host_id === hostId && i.kind === kind) n++; return n; },
     async probeAfterlife() { /* always there */ },
-    async saveGuess(code, g) {
-      const m = guessesOf(code);
+    async saveGuess(code, g, tok) {
+      const m = guessesOf(code), seat = seatsOf(code).get(g.seat_id);
+      if (!seat || !seat.token_hash || !tok || String(seat.token_hash).split(":")[0] !== tok) return { result: "gone", rev: 0 };
       if (m.has(`${g.game_id}|*|0`)) return { result: "closed", rev: 0 };
       const k = `${g.game_id}|${g.seat_id}|${g.life}`, cur = m.get(k);
       if (cur && (g.rev < cur.rev || (g.rev === cur.rev && !sameGuess(cur as Guess, g)))) return { result: "stale", rev: cur.rev };

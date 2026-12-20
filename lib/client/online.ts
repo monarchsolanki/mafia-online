@@ -206,7 +206,7 @@ export const voteKey = (s: Game) => (s.phase === "day" && s.dayState && s.daySta
 export interface Diag { ok: boolean; storage?: string; steps: { name: string; ok: boolean; detail: string; fix: string }[] }
 export const Online = {
   avail: false as boolean | "unconfigured", cfg: null as any,
-  // `closed`: the game whose afterlife guesses this room has closed, kept with the room so a reload doesn't lose it
+  // `closed`: the game whose afterlife guesses this room may have closed, kept with the room so a reload doesn't lose it
   room: null as { code: string; hostSecret: string; closed?: string | null } | null,
   status: { seats: [] as { id: string; name: string; claimed: boolean; seen: boolean }[], votes: [] as any[], night: [] as any[], chat: [] as any[] },
   readChat: false,
@@ -281,8 +281,9 @@ export const Online = {
       const scored = s.phase === "ended" && !!s.result && !s.result.forced && s.config.afterlife !== false;
       const auth = { code: room.code, hostSecret: room.hostSecret, game: s.id };
       if (scored && (room.closed !== s.id || !s.afterlife)) {
+        // noted before asking, and kept through a reload: if the answer is lost, an undo still knows to open them again
+        room.closed = s.id; LS.set(OKEY, room);
         const j = await this.api("closeGuesses", auth);
-        if (this.room) { this.room.closed = s.id; LS.set(OKEY, this.room); }
         // set directly, not through cmd: undo never holds the guesses, and the game keeps only the scores
         if (A.s === s) { s.afterlife = { scores: j.missing ? {} : E.afterlifeScores(s, j.guesses || []) }; save(); emit(); }
       } else if (!scored && room.closed === s.id) {

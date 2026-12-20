@@ -85,15 +85,17 @@ describe("what a player who is out may guess", () => {
 const realFetch = globalThis.fetch;
 afterAll(() => { globalThis.fetch = realFetch; Online.room = null; Online.cfg = null; });
 function wire(store: Store) {
-  const calls: string[] = []; let failing: string | null = null;
+  const calls: string[] = []; let failing: string | null = null, losing: string | null = null;
   globalThis.fetch = (async (url: string, init?: any) => {
     const u = new URL(url, "http://phone.test"); const action = u.searchParams.get("action") || "";
     calls.push(action);
     if (failing === action) throw new TypeError("fetch failed");
-    try { return new Response(JSON.stringify(await handleRoom(store, init && init.method || "GET", Object.fromEntries(u.searchParams), init && init.body ? JSON.parse(init.body) : {})), { status: 200 }); }
+    const run = () => handleRoom(store, init && init.method || "GET", Object.fromEntries(u.searchParams), init && init.body ? JSON.parse(init.body) : {});
+    if (losing === action) { await run().catch(() => {}); throw new TypeError("fetch failed"); } // the room did it; the answer never came
+    try { return new Response(JSON.stringify(await run()), { status: 200 }); }
     catch (e: any) { return new Response(JSON.stringify({ error: e.message }), { status: e.status || 500 }); }
   }) as any;
-  return { calls, fail: (a: string | null) => { failing = a; } };
+  return { calls, fail: (a: string | null) => { failing = a; }, lose: (a: string | null) => { losing = a; } };
 }
 async function room(features = { afterlife: true }) {
   const store = memoryStore(); const net = wire(store);
@@ -115,6 +117,29 @@ async function room(features = { afterlife: true }) {
 }
 const endTown = () => cmd("Town wins", g => { E.endGame(g, { status: "over", faction: "town", reason: "The Mafia are gone.", winners: [] }); });
 
+describe("the result on every screen", () => {
+  // Codex's case: the same winner with 3 points, then with 2. Only Omar's own phone may tell the two apart.
+  test("never carries a score: the TV and other phones see the same award either way", () => {
+    const base = game();
+    E.manualKill(base, id(base, "Omar"));
+    E.endGame(base, { status: "over", faction: "town", reason: "The Mafia are gone.", winners: [] });
+    const ended = (mafia: string[]) => {
+      const s = JSON.parse(JSON.stringify(base));
+      s.afterlife = { scores: E.afterlifeScores(s, [{ seat: id(s, "Omar"), life: 1, mafia: mafia.map(n => id(s, n)), winner: "town", rev: 1, at: 1000 }]) };
+      return s;
+    };
+    const three = ended(["Rahul"]), two = ended([]);
+    expect(three.afterlife.scores[id(three, "Omar")].score).toBe(3);
+    expect(two.afterlife.scores[id(two, "Omar")].score).toBe(2);
+    expect(publicView(three).result.awards).toContainEqual(expect.objectContaining({ id: "sixth", names: ["Omar"] }));
+    expect(publicView(three)).toEqual(publicView(two));
+    expect(playerView(three, P(three, "Neha"))).toEqual(playerView(two, P(two, "Neha")));
+    expect(JSON.stringify(publicView(three))).not.toMatch(/\d+ points?\b/);
+    expect(afterlifeView(three, P(three, "Omar")).score).toBe(3);
+    expect(afterlifeView(two, P(two, "Omar")).score).toBe(2);
+  });
+});
+
 describe("the Game Master's phone closes the guesses before the result goes out", () => {
   beforeEach(() => { Online.room = null; });
 
@@ -127,7 +152,7 @@ describe("the Game Master's phone closes the guesses before the result goes out"
     await Online.push();
     expect(r.net.calls).toEqual(["closeGuesses", "sync"]);
     expect(r.s().afterlife).toEqual({ scores: { [r.isha]: { score: 4, at: expect.any(Number) } } });
-    const award = { id: "sixth", title: "Sixth sense", names: ["Isha"], why: "4 points from the afterlife" };
+    const award = { id: "sixth", title: "Sixth sense", names: ["Isha"], why: "Best predictions from the afterlife" };
     expect(E.awards(r.s())).toContainEqual(expect.objectContaining(award));
     expect((await r.stage()).publicView.result.awards).toContainEqual(expect.objectContaining(award));
     const mine = await r.view();
@@ -180,6 +205,62 @@ describe("the Game Master's phone closes the guesses before the result goes out"
       expect(r.net.calls.slice(1)).toEqual(["closeGuesses", "sync"]);
       expect((await r.stage()).publicView.result.awards).toContainEqual(expect.objectContaining({ id: "sixth", names: ["Isha"] }));
       expect(Online.err).toBe("");
+    } finally { vi.useRealTimers(); }
+  });
+
+  // Codex's case: the close reached the room but its answer was lost, and the host undid the end before the retry
+  test("a close whose answer was lost still reopens on undo, after a reload too", async () => {
+    for (const reload of [false, true]) {
+      const mem = new Map<string, string>();
+      vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } });
+      try {
+        const r = await room();
+        await r.guess({ rev: 1, mafia: [], winner: "town" });
+        endTown();
+        r.net.lose("closeGuesses"); r.net.calls.length = 0;
+        await Online.push();
+        expect(r.net.calls).toEqual(["closeGuesses"]);
+        expect(Online.err).toBeTruthy();
+        expect((await r.view()).afterlife.closed).toBe(true);
+        if (Online.retryT) clearTimeout(Online.retryT);
+        Online.retryT = null; r.net.lose(null);
+        if (reload) { Online.room = JSON.parse(mem.get("omerta.online.v1") || "null"); expect(Online.room).toMatchObject({ code: r.code }); }
+        undo();
+        r.net.calls.length = 0;
+        await Online.push();
+        expect(r.net.calls).toEqual(["openGuesses"]); // the phones never saw the end, so there is nothing new to send
+        const back = await r.view();
+        expect(back.view.afterlife).toMatchObject({ open: true });
+        expect(back.afterlife).toEqual({ saved: { mafia: [], winner: "town", rev: 1 }, closed: false });
+        expect(await r.guess({ rev: 2, mafia: [], winner: "mafia" })).toEqual({ ok: true, rev: 2 });
+        expect(Online.room!.closed).toBeNull();
+      } finally { vi.unstubAllGlobals(); }
+    }
+  });
+
+  test("a lost close or a lost open is simply sent again: the same list, the same scores", async () => {
+    const r = await room();
+    await r.guess({ rev: 1, mafia: [id(r.s(), "Rahul")], winner: "town" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      endTown();
+      r.net.lose("closeGuesses"); r.net.calls.length = 0;
+      await Online.push();
+      r.net.lose(null);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(r.net.calls).toEqual(["closeGuesses", "closeGuesses", "sync"]);
+      expect(r.s().afterlife.scores[r.isha].score).toBe(3);
+      undo();
+      r.net.lose("openGuesses"); r.net.calls.length = 0;
+      await Online.push();
+      expect((await r.stage()).publicView.phase).toBe("ended"); // nothing new goes out until the guesses are open again
+      r.net.lose(null);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(r.net.calls).toEqual(["openGuesses", "openGuesses", "sync"]);
+      expect((await r.stage()).publicView.phase).toBe("day");
+      expect(await r.guess({ rev: 2, mafia: [], winner: "town" })).toEqual({ ok: true, rev: 2 });
+      endTown(); await Online.push();
+      expect(r.s().afterlife.scores[r.isha].score).toBe(2);
     } finally { vi.useRealTimers(); }
   });
 

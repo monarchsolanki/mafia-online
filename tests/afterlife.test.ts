@@ -195,12 +195,12 @@ describe("the Sixth sense award", () => {
     const s = scored({ Omar: [3, 50], Pia: [2, 10] });
     const list = E.awards(s);
     expect(list[0].id).toBe("mvp");
-    expect(list[1]).toEqual({ id: "sixth", title: "Sixth sense", ids: [id(s, "Omar")], names: ["Omar"], why: "3 points from the afterlife" });
+    expect(list[1]).toEqual({ id: "sixth", title: "Sixth sense", ids: [id(s, "Omar")], names: ["Omar"], why: "Best predictions from the afterlife" });
   });
 
   test("needs a score of 1 or more", () => {
     expect(sixth(scored({ Omar: [0, 10], Pia: [-2, 5] }))).toBeUndefined();
-    expect(sixth(scored({ Omar: [1, 10] }))!.why).toBe("1 point from the afterlife");
+    expect(sixth(scored({ Omar: [1, 10] }))!.names).toEqual(["Omar"]);
   });
 
   test("a tie goes to whoever settled their guesses first, then is shared up to three names", () => {

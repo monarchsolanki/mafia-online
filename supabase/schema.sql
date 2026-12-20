@@ -128,11 +128,17 @@ create table if not exists public.afterlife_guesses (
 
 -- Saving, closing and opening take the same lock for the room and game, so a guess and the close never interleave:
 -- a guess either lands before the close and is counted, or is refused. The database's clock times each change.
-create or replace function public.afterlife_save(p_room text, p_game text, p_seat text, p_life int, p_rev int, p_mafia jsonb, p_winner text)
+drop function if exists public.afterlife_save(text, text, text, int, int, jsonb, text);
+create or replace function public.afterlife_save(p_room text, p_game text, p_seat text, p_tok text, p_life int, p_rev int, p_mafia jsonb, p_winner text)
 returns jsonb language plpgsql set search_path = '' as $$
 declare cur public.afterlife_guesses%rowtype;
 begin
   perform pg_advisory_xact_lock(hashtextextended('afterlife|' || p_room || '|' || p_game, 0));
+  -- only while the seat still holds this phone's token (the part before the PIN). The row stays locked until the save
+  -- is done, so a reset or a removed seat either waits for it and then clears it, or comes first and stops it.
+  perform 1 from public.seats where room_code = p_room and seat_id = p_seat and token_hash is not null and p_tok <> ''
+    and split_part(token_hash, ':', 1) = p_tok for share;
+  if not found then return jsonb_build_object('result', 'gone', 'rev', 0); end if;
   if exists (select 1 from public.afterlife_guesses where room_code = p_room and game_id = p_game and seat_id = '*') then
     return jsonb_build_object('result', 'closed', 'rev', 0);
   end if;
@@ -178,7 +184,7 @@ end $$;
 alter table public.afterlife_guesses enable row level security;
 revoke all on public.afterlife_guesses from anon, authenticated;
 grant all on public.afterlife_guesses to service_role;
-revoke all on function public.afterlife_save(text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) from public, anon, authenticated;
-grant execute on function public.afterlife_save(text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) to service_role;
+revoke all on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) from public, anon, authenticated;
+grant execute on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) to service_role;
 -- tell the Data API about the new table and functions straight away
 notify pgrst, 'reload schema';
