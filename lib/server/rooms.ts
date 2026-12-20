@@ -142,7 +142,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (size(publicView) > LIMITS.publicView) fail(413, "Public view too large.");
       await store.upsertSeats(room.code, rows);
       const keep = rows.map((r: any) => r.seat_id);
-      await Promise.all([store.deleteSeatsExcept(room.code, keep), store.deleteGuesses(room.code, { keep }).catch(() => { /* housekeeping only */ })]);
+      // the guesses of seats taken out go too; a seat that is still there is never touched, so this can run in any order
+      await Promise.all([store.deleteSeatsExcept(room.code, keep), store.pruneGuesses(room.code).catch(() => { /* housekeeping only */ })]);
       await store.updateRoom(room.code, { version: Number(b.version) || Date.now(), public_view: publicView, updated_at: new Date().toISOString() });
       return { ok: true };
     }
@@ -166,10 +167,11 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!isPost) fail(405, "Use POST.");
       const room = await hostRoom(store, b);
       if (!validId(b.seatId)) fail(400, "Bad seat.");
-      // free the seat first, so the old phone can't save again, then clear what it saved. If clearing fails, say so:
-      // the next claim clears it again before it hands out a token.
-      await store.patchSeat(room.code, b.seatId, { token_hash: null, claimed_at: null, seen_at: null });
-      await store.deleteGuesses(room.code, { seat: b.seatId });
+      // shut the seat with a marker no phone holds: the old phone can't save again and nobody can join, until what was saved
+      // for the seat is cleared. Only then is it free. If clearing fails the seat stays shut, and resetting again finishes it.
+      const marker = `reset-${newSecret()}`; // no ":", so it never reads as a token with a PIN
+      await store.patchSeat(room.code, b.seatId, { token_hash: marker, claimed_at: null, seen_at: null });
+      if (await store.clearSeat(room.code, b.seatId, marker)) await store.swapSeatToken(room.code, b.seatId, marker, null);
       return { ok: true };
     }
     case "close": {
@@ -193,11 +195,14 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!seat) fail(404, "That name is no longer in the game.");
       const token = newSecret(), pin = newPin(), packed = packSeat(sha(token), pinHash(code, b.seatId, pin), 0);
       if (!(await store.claimSeat(code, b.seatId, packed))) fail(409, `Someone has already joined as ${seat!.name}. If it was you on another phone, use your PIN. If not, ask the Game Master to reset that seat.`);
-      // a new person starts with nothing private left from whoever held the seat before (a reset, or a removed seat added
-      // back). Cleared before the token leaves: nobody holds it yet, and an old token can no longer save. If clearing fails,
-      // the seat is let go again. A PIN rejoin is the same person, so it keeps everything.
-      try { await store.deleteGuesses(code, { seat: b.seatId }); }
+      // a new person starts with nothing private left from whoever held the seat before (a removed seat added back, say).
+      // Cleared before the token leaves, so nothing in the seat is theirs yet, and only while the seat is still this claim's:
+      // if it was reset meanwhile, this claim lost it. If clearing fails, the seat is let go again. A PIN rejoin is the
+      // same person, so it keeps everything.
+      let mine = false;
+      try { mine = await store.clearSeat(code, b.seatId, packed); }
       catch (e) { await store.swapSeatToken(code, b.seatId, packed, null).catch(() => { /* the Game Master can reset it */ }); throw e; }
+      if (!mine) fail(409, "The Game Master just reset that seat. Try again.");
       return { token, name: seat!.name, pin };
     }
     case "rejoin": {

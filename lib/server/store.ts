@@ -117,8 +117,13 @@ export interface Store {
   closeGuesses(code: string, game: string): Promise<ClosedGuess[] | null>;
   openGuesses(code: string, game: string): Promise<void>;
   getGuess(code: string, game: string, seat: string, life: number): Promise<{ saved: { mafia: string[]; winner: string | null; rev: number } | null; closed: boolean }>;
-  /** Remove seats' guesses (never the closing rows): those not in `keep`, or one seat's. A missing table has none to remove. */
-  deleteGuesses(code: string, which: { keep: string[] } | { seat: string }): Promise<void>;
+  /** Clears what earlier players left in a seat, only while the seat still holds `holder`: the marker a reset put there,
+   *  or a new claim's token before it is handed out. One step with the saves, so a clear that runs late can never remove
+   *  what a newer player saved. False, and nothing cleared, when the seat has moved on. A missing table has nothing to clear. */
+  clearSeat(code: string, seat: string, holder: string): Promise<boolean>;
+  /** Removes the guesses of seats no longer in the room (never the closing rows). A seat that is there is never touched, so
+   *  this is safe to run late. A missing table has nothing to remove. */
+  pruneGuesses(code: string): Promise<void>;
 }
 export interface Guess { game_id: string; seat_id: string; life: number; rev: number; mafia: string[]; winner: string | null }
 export interface ClosedGuess { seat: string; life: number; mafia: string[]; winner: string | null; rev: number; at: number }
@@ -231,10 +236,17 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       const r = first(rows);
       return { saved: r ? { mafia: r.mafia || [], winner: r.winner ?? null, rev: Number(r.rev) } : null, closed: Array.isArray(closing) && closing.length > 0 };
     },
-    async deleteGuesses(code, which) {
-      const f = "seat" in which ? `&seat_id=eq.${q(which.seat)}` : which.keep.length ? `&seat_id=not.in.(${which.keep.map(q).join(",")})` : "";
-      try { await req("DELETE", `afterlife_guesses?room_code=eq.${q(code)}&closed=is.null${f}`, undefined, "return=minimal"); }
-      catch (e) { if (!isMissing(e)) throw e; }
+    async clearSeat(code, seat, holder) {
+      try { return (await req("POST", "rpc/afterlife_clear", { p_room: code, p_seat: seat, p_holder: holder })) === true; }
+      catch (e) {
+        if (!isMissing(e)) throw e;
+        // the old schema has no guesses: only say whether the seat is still the caller's
+        const s = first(await req("GET", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(seat)}&select=token_hash`));
+        return !!s && s.token_hash === holder;
+      }
+    },
+    async pruneGuesses(code) {
+      try { await req("POST", "rpc/afterlife_prune", { p_room: code }); } catch (e) { if (!isMissing(e)) throw e; }
     },
   };
 }
@@ -319,9 +331,14 @@ export function memoryStore(): Store {
       const m = guessesOf(code), r = m.get(`${game}|${seat}|${life}`);
       return { saved: r ? clone({ mafia: r.mafia, winner: r.winner, rev: r.rev }) : null, closed: m.has(`${game}|*|0`) };
     },
-    async deleteGuesses(code, which) {
-      const m = guessesOf(code);
-      for (const [k, r] of m) if (r.seat_id !== "*" && ("seat" in which ? r.seat_id === which.seat : !which.keep.includes(r.seat_id))) m.delete(k);
+    async clearSeat(code, seat, holder) {
+      const s = seatsOf(code).get(seat); if (!s || s.token_hash !== holder) return false;
+      const m = guessesOf(code); for (const [k, r] of m) if (r.seat_id === seat) m.delete(k);
+      return true;
+    },
+    async pruneGuesses(code) {
+      const m = guessesOf(code), there = seatsOf(code);
+      for (const [k, r] of m) if (r.seat_id !== "*" && !there.has(r.seat_id)) m.delete(k);
     },
   };
   return store;

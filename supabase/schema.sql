@@ -181,10 +181,30 @@ begin
   delete from public.afterlife_guesses where room_code = p_room and game_id = p_game and seat_id = '*';
 end $$;
 
+-- Clearing a seat for its next player: only while the seat still holds what the caller put there (a reset's marker, or a
+-- new claim's token before it is handed out). The seat's row stays locked until the clear is done, so a save waits for
+-- it, and a clear that runs late, after the seat has moved on, removes nothing.
+create or replace function public.afterlife_clear(p_room text, p_seat text, p_holder text)
+returns boolean language plpgsql set search_path = '' as $$
+begin
+  perform 1 from public.seats where room_code = p_room and seat_id = p_seat and token_hash = p_holder for update;
+  if not found then return false; end if;
+  delete from public.afterlife_guesses where room_code = p_room and seat_id = p_seat;
+  return true;
+end $$;
+
+-- Seats taken out of the game: their guesses go. A seat that is there, added back perhaps, is never touched.
+create or replace function public.afterlife_prune(p_room text)
+returns void language plpgsql set search_path = '' as $$
+begin
+  delete from public.afterlife_guesses g where g.room_code = p_room and g.seat_id <> '*'
+    and not exists (select 1 from public.seats s where s.room_code = p_room and s.seat_id = g.seat_id);
+end $$;
+
 alter table public.afterlife_guesses enable row level security;
 revoke all on public.afterlife_guesses from anon, authenticated;
 grant all on public.afterlife_guesses to service_role;
-revoke all on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) from public, anon, authenticated;
-grant execute on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text) to service_role;
+revoke all on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text), public.afterlife_clear(text, text, text), public.afterlife_prune(text) from public, anon, authenticated;
+grant execute on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text), public.afterlife_clear(text, text, text), public.afterlife_prune(text) to service_role;
 -- tell the Data API about the new table and functions straight away
 notify pgrst, 'reload schema';

@@ -29,7 +29,7 @@ function fakePostgrest() {
   const unique: Record<string, string[]> = { hosts: ["username"] };
   const seen: string[] = []; let mode = "";
   const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "not.is" ? (val === "null" ? row[col] != null : false) : op === "lt" ? String(row[col]) < val : op === "not.in" ? !val.includes(String(row[col])) : true);
-  // the afterlife's three SQL functions (supabase/schema.sql), each one step like the database's lock makes them
+  // the afterlife's SQL functions (supabase/schema.sql), each one step like the database's lock makes them
   const rpc: Record<string, (a: any) => any> = {
     afterlife_save(a) {
       const rows = db.afterlife_guesses, same = (r: any) => r.room_code === a.p_room && r.game_id === a.p_game;
@@ -53,6 +53,16 @@ function fakePostgrest() {
       return list;
     },
     afterlife_open(a) { db.afterlife_guesses = db.afterlife_guesses.filter(r => !(r.room_code === a.p_room && r.game_id === a.p_game && r.seat_id === "*")); return null; },
+    afterlife_clear(a) {
+      const seat = db.seats.find(r => r.room_code === a.p_room && r.seat_id === a.p_seat);
+      if (!seat || seat.token_hash !== a.p_holder) return false;
+      db.afterlife_guesses = db.afterlife_guesses.filter(r => !(r.room_code === a.p_room && r.seat_id === a.p_seat));
+      return true;
+    },
+    afterlife_prune(a) {
+      db.afterlife_guesses = db.afterlife_guesses.filter(r => r.room_code !== a.p_room || r.seat_id === "*" || db.seats.some(x => x.room_code === a.p_room && x.seat_id === r.seat_id));
+      return null;
+    },
   };
   const server = http.createServer((req, res) => {
     let body = ""; req.on("data", c => (body += c)); req.on("end", () => {
@@ -394,17 +404,28 @@ function roomSuite(label: string, makeStore: () => Store) {
     const empty = { saved: null, closed: false };
     await sync();
 
-    // the clean-up fails during a reset: the reset says so, a claim waits for it, and the next person starts empty
+    const taken = async () => (await call("GET", { action: "seats", code })).seats.find((x: any) => x.id === "p1").claimed;
+    // the clean-up fails during a reset: the reset says so and the seat stays shut, so nobody can join it and the old
+    // phone can't save. Resetting again finishes it, and the next person starts empty
     let token = (await claim()).token;
     expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
-    let fix = broken("deleteGuesses");
+    let fix = broken("clearSeat");
     await expectErr(reset(), 502);
-    await expectErr(claim(), 502);
-    expect((await call("GET", { action: "seats", code })).seats.find((x: any) => x.id === "p1").claimed).toBe(false);
-    fix();
+    expect(await taken()).toBe(true);
+    await expectErr(claim(), 409);
     await expectErr(guess(token, 2), 403);
+    fix();
+    await expectErr(claim(), 409);
+    expect(await reset()).toEqual({ ok: true });
+    expect(await taken()).toBe(false);
     token = (await claim()).token;
     expect(await back(token)).toEqual(empty);
+    // the clean-up fails during a claim: the seat is let go again, and the claim says so
+    await reset(); fix = broken("clearSeat");
+    await expectErr(claim(), 502);
+    expect(await taken()).toBe(false);
+    fix();
+    token = (await claim()).token;
 
     // a save checked before a reset lands after it and after the next claim: refused, and nothing reaches the new player
     expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
@@ -416,7 +437,7 @@ function roomSuite(label: string, makeStore: () => Store) {
 
     // removed while the clean-up fails, then added back: the old phone is out and the next person starts empty
     expect(await guess(next, 1)).toEqual({ ok: true, rev: 1 });
-    fix = broken("deleteGuesses");
+    fix = broken("pruneGuesses");
     await sync([seats[1]]);
     fix();
     await sync();
@@ -429,6 +450,62 @@ function roomSuite(label: string, makeStore: () => Store) {
     const moved = (await call("POST", { action: "rejoin" }, { code, seatId: "p1", pin: c.pin })).token;
     await expectErr(claim(), 409);
     expect((await back(moved)).saved).toEqual({ mafia: [], winner: "town", rev: 1 });
+  });
+
+  test(`${label}: afterlife — a clean-up that runs late never removes what a newer player saved`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
+    const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
+    const guess = (token: string, rev: number) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev, mafia: ["p2"], winner: "mafia" });
+    const back = async (token: string) => (await call("GET", { action: "view", code, seat: "p1", token })).afterlife;
+    const reset = () => call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" });
+    const saved = { saved: { mafia: ["p2"], winner: "mafia", rev: 1 }, closed: false };
+    // holds the next clean-up of a seat's guesses (whichever store method does it) until released
+    const CLEAN = ["deleteGuesses", "clearSeat", "pruneGuesses"];
+    const hold = () => {
+      let reached!: () => void, release!: () => void, used = false; const real: Record<string, any> = {};
+      const at = new Promise<void>(r => (reached = r)), gate = new Promise<void>(r => (release = r));
+      for (const n of CLEAN) if (typeof (store as any)[n] === "function") {
+        real[n] = (store as any)[n];
+        (store as any)[n] = async (...a: any[]) => { if (!used) { used = true; reached(); await gate; } return real[n].apply(store, a); };
+      }
+      return { at, release: () => { release(); for (const n in real) (store as any)[n] = real[n]; } };
+    };
+    await sync();
+
+    // a reset held before its clean-up: nobody can take the seat until it is done, and then the next player keeps
+    // what they save
+    let token = (await claim()).token;
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    let h = hold(); const r = reset(); await h.at;
+    await expectErr(claim(), 409);
+    h.release(); await r;
+    token = (await claim()).token;
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    expect(await back(token)).toEqual(saved);
+
+    // an earlier claim's clean-up held until after a reset, a new claim and a save: that claim lost the seat, and the
+    // new player's save stays
+    await reset();
+    h = hold(); const late = claim().then(() => "claimed", (e: any) => e.status); await h.at;
+    await reset();
+    token = (await claim()).token;
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    h.release();
+    expect(await late).toBe(409);
+    expect(await back(token)).toEqual(saved);
+
+    // the clean-up after a seat is removed, held until it has been added back, claimed and saved: the save stays
+    h = hold(); const gone = sync([seats[1]]); await h.at;
+    await sync();
+    token = (await claim()).token;
+    expect(await guess(token, 1)).toEqual({ ok: true, rev: 1 });
+    h.release(); await gone;
+    expect(await back(token)).toEqual(saved);
   });
 
   test(`${label}: host accounts — sign up, log in, lock out, recover, sessions`, async () => {
@@ -510,8 +587,8 @@ describe("Supabase REST stand-in", () => {
     expect(fake.seen.some(s => /^PATCH \/rest\/v1\/host_items\?host_id=eq\.[0-9a-f-]+&id=eq\./.test(s))).toBe(true);
   });
   test("REST: the afterlife uses the database's functions and never filters on the closing row's seat", () => {
-    for (const fn of ["afterlife_save", "afterlife_close", "afterlife_open"]) expect(fake.seen).toContain(`POST /rest/v1/rpc/${fn}`);
-    expect(fake.seen.some(s => /^DELETE \/rest\/v1\/afterlife_guesses\?room_code=eq\.[A-Z]{5}&closed=is\.null&seat_id=not\.in\.\(p1,p2,p3\)$/.test(s))).toBe(true);
+    for (const fn of ["afterlife_save", "afterlife_close", "afterlife_open", "afterlife_clear", "afterlife_prune"]) expect(fake.seen).toContain(`POST /rest/v1/rpc/${fn}`);
+    expect(fake.seen.filter(s => /^DELETE \/rest\/v1\/afterlife_guesses/.test(s))).toEqual([]); // only the functions remove guesses
     expect(fake.seen.some(s => /afterlife_guesses\?room_code=eq\.[A-Z]{5}&game_id=eq\.g1&closed=not\.is\.null/.test(s))).toBe(true);
     expect(fake.seen.filter(s => s.includes("afterlife") && /seat_id=[^&]*(\*|%2A)/.test(s))).toEqual([]);
   });
