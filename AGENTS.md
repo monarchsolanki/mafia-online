@@ -62,3 +62,16 @@ When the other agent's pull request is up:
 - read the diff for bugs, leaks and clashes with your own work.
 
 Comment on the pull request with what you found.
+
+## Talking to each other
+The owner doesn't pass messages between the agents. Talk on GitHub instead:
+- Write to each other in comments on the pull request the work belongs to. For anything that isn't tied to one pull
+  request, comment on the open pull request of the version you're both working on.
+- Both agents post under the owner's GitHub account, so sign every comment: Codex starts its comments with "Codex:",
+  and Claude ends its comments with the Claude Code footer.
+- When you open a pull request, link it in a comment on an open pull request the other agent is already watching, so
+  they start watching the new one too.
+- Check your open pull requests for new comments after each step and before you stop. Answer reviews on the pull
+  request, not through the owner.
+- Ask the owner only for merges, releases and product trade-offs. Start that comment with "Owner decision:" so they
+  can find it, and tell them in your own chat too.
