@@ -14,6 +14,7 @@ import { StoryShare } from "@/components/fx/StoryShare";
 import { ReplaySteps } from "@/components/ui/Replay";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
+import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -160,7 +161,8 @@ async function sendNight(stepKey: string, body: Record<string, unknown>, label: 
   S.sending = stepKey; emit();
   try {
     await api("act", { method: "POST", body: Object.assign(auth(), { nightKey: n.key, stepKey }, body) });
-    S.data.sent = Object.assign({}, S.data.sent, { [stepKey]: { ab: body.ab || null, targets: body.targets || [], opts: body.opts || {}, mine: true, at: new Date().toISOString() } });
+    const step = (n.steps || []).find((x: any) => x.key === stepKey);
+    S.data.sent = Object.assign({}, S.data.sent, { [stepKey]: sentChoice(step, body, new Date().toISOString()) });
     ping("player"); haptic([30, 20, 30]); toast(label);
   } catch (e: any) { toast(e.message); load(); }
   S.sending = ""; emit();
@@ -271,8 +273,7 @@ function PickScreen() {
 function stepStatus(st: any) {
   const sent = S.data.sent && S.data.sent[st.key];
   if (st.current) return st.type === "faction" ? `Locked in: ${st.current.names.join(" & ")}${st.current.carrierName ? `, carried out by ${st.current.carrierName}` : ""}.` : `Locked in: ${st.current.names.length ? st.current.names.join(" & ") : "used"}.`;
-  if (sent) return sent.ab === null ? "Sent: no action tonight." : "Sent. Waiting for the Game Master.";
-  return "";
+  return sentStatus(sent);
 }
 /** Night 1 under the no-kill house rule: the Mafia only meet. */
 function RestStep() {
