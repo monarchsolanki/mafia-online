@@ -136,6 +136,67 @@ test.each(["slow", "lost"])("a %s announcement reply cannot leave the room close
   await p.write("still editing", 2);
 });
 
+test.each([false, true])("a stuck sync cannot freeze later changes on phones and TV (wills %s)", async enabled => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const r = await connect(), p = await r.phone(5);
+  A.s.config.wills = enabled;
+  if (!enabled) Online.cfg = { features: { afterlife: true } };
+  const [first, second] = A.s.players.slice(2, 4);
+  // A transport may not respond even to cancellation. Release it in cleanup
+  // so a failed assertion can't leave the queue stuck for another test.
+  let release!: () => void;
+  const stalled = new Promise<void>(ok => { release = ok; });
+  r.api.mockImplementationOnce(() => stalled);
+  cmd("First death", s => E.manualKill(s, first.id));
+  const earlier = Online.push();
+  await vi.advanceTimersByTimeAsync(100);
+  cmd("Second death", s => E.manualKill(s, second.id));
+  const later = Online.push();
+  try {
+    await vi.advanceTimersByTimeAsync(14_800);
+    expect(r.api.mock.calls.filter(([a]) => a === "sync")).toHaveLength(2); // initial and stalled
+    await vi.advanceTimersByTimeAsync(200);
+    for (const view of [await r.stage(), (await p.view()).publicView]) {
+      expect(view.players.slice(2, 4).map((q: { alive: boolean }) => q.alive)).toEqual([false, false]);
+    }
+    expect(Online.err).toBe("");
+  } finally {
+    release();
+    await Promise.all([earlier, later]);
+  }
+});
+
+test("the timeout aborts even a stalled response body and retries the final change without another tap", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const r = await connect();
+  r.api.mockRestore();
+  A.s.config.wills = false;
+  let aborted = false;
+  const request = vi.spyOn(globalThis, "fetch")
+    .mockImplementationOnce(async (_, init) => ({
+      ok: true,
+      json: () => new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => { aborted = true; reject(Error("aborted")); });
+      }),
+    } as Response))
+    .mockImplementation(async (_, init) => {
+      const data = JSON.parse(String(init?.body));
+      return Response.json(await handleRoom(r.store, "POST", { action: data.action }, data));
+    });
+  cmd("Death", s => E.manualKill(s, s.players[2].id));
+  const sent = Online.push();
+  await vi.advanceTimersByTimeAsync(15_100);
+  expect(aborted).toBe(true);
+  await sent;
+  expect(Online.lastSent).toBe("");
+  expect(Online.err).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect((await r.stage()).players[2].alive).toBe(false);
+  expect(Online.err).toBe("");
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 test("skip an empty will, forget a hidden one, review one at a time and clear a reset seat", async () => {
   const r = await connect(), a = await r.phone(4), b = await r.phone(5);
   await a.write("private one"); await b.write("private two");

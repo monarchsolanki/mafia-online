@@ -226,13 +226,27 @@ export const Online = {
     const r = this.room; if (!r) throw new Error("Open an online room first.");
     return `${location.origin}/stage?room=${r.code}`;
   },
-  async api(action: string, body?: Record<string, unknown>) {
+  async api(action: string, body?: Record<string, unknown>, signal?: AbortSignal) {
     let r: Response;
-    try { r = await fetch("/api/room?action=" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body || {})) }); }
+    try { r = await fetch("/api/room?action=" + action, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body || {})) }); }
     catch { throw Object.assign(new Error("No connection to the server. Check the internet and try again."), { status: 0 }); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || `The server did not answer properly (HTTP ${r.status}). Tap “Check connection”.`), { status: r.status });
     return j;
+  },
+  // Limit the entire request, including reading its body. Abort the fetch
+  // when possible, but release the queue even if the browser ignores abort.
+  async pushRequest(action: "sync" | "closeGuesses" | "openGuesses" | "readWill", body: Record<string, unknown>) {
+    const controller = typeof AbortController === "undefined" ? null : new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Object.assign(new Error("The room took too long to respond. Trying again."), { status: 0 }));
+        controller?.abort();
+      }, 15_000);
+    });
+    try { return await Promise.race([this.api(action, body, controller?.signal), timeout]); }
+    finally { clearTimeout(timer); }
   },
   async diagnose(): Promise<Diag> {
     try { const r = await fetch("/api/room?action=diagnose", { cache: "no-store" }); const j = await r.json(); if (r.ok && Array.isArray(j.steps)) return j; }
@@ -285,11 +299,11 @@ export const Online = {
       if (scored && (room.closed !== s.id || !s.afterlife)) {
         // noted before asking, and kept through a reload: if the answer is lost, an undo still knows to open them again
         room.closed = s.id; LS.set(OKEY, room);
-        const j = await this.api("closeGuesses", auth);
+        const j = await this.pushRequest("closeGuesses", auth);
         // set directly, not through cmd: undo never holds the guesses, and the game keeps only the scores
         if (A.s === s) { s.afterlife = { scores: j.missing ? {} : E.afterlifeScores(s, j.guesses || []) }; save(); emit(); }
       } else if (!scored && room.closed === s.id) {
-        await this.api("openGuesses", auth);
+        await this.pushRequest("openGuesses", auth);
         if (this.room) { this.room.closed = null; LS.set(OKEY, this.room); }
         if (A.s === s && s.afterlife) { delete s.afterlife; save(); emit(); }
       }
@@ -309,7 +323,7 @@ export const Online = {
       // Ask only for deaths this push has announced. A failed read isn't a
       // decision, and a stale permission must never disconnect the whole room.
       try {
-        const state = await willReader.read(key, k => this.api("readWill", { code: room.code, hostSecret: room.hostSecret, ...k }));
+        const state = await willReader.read(key, k => this.pushRequest("readWill", { code: room.code, hostSecret: room.hostSecret, ...k }));
         if (state === "empty") { save(); continue; }
         if (state === "ready") emit();
       } catch {
@@ -344,7 +358,7 @@ export const Online = {
       if (force || sig !== this.lastSent) {
         // The room may accept a push even if its acknowledgement gets lost.
         this.lastSent = "";
-        await this.api("sync", { code: room.code, hostSecret: room.hostSecret, version: Date.now(), ...payload });
+        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: Date.now(), ...payload });
         if (this.room !== room) return;
         this.lastSent = sig;
         if (this.ch) Promise.resolve(this.ch.send({ type: "broadcast", event: "update", payload: {} })).catch(() => {});
@@ -356,7 +370,7 @@ export const Online = {
       this.err = e.message;
       if (e.status === 404 || e.status === 403) this.lost();
       else {
-        if (this.features().wills && A.s.config.wills && (!e.status || e.status >= 500)) this.retry();
+        if (e.status === 0 || (this.features().wills && A.s.config.wills && (!e.status || e.status >= 500))) this.retry();
         emit();
       }
     }
