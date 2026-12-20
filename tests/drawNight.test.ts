@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import E from "@/lib/engine/engine";
 import { drawNight } from "@/components/night/drawNight";
+import { sceneForFile } from "@/lib/client/nightVideo";
+import { nightMs } from "@/lib/client/nightPlayback";
 
 const game = JSON.parse(readFileSync("tests/fixtures/scene-20.json", "utf8"));
 const scene = E.nightScene(game, 2)!;
@@ -29,6 +31,25 @@ test("phone and TV draw all 20 seat labels without roundRect", () => {
     drawNight(ctx, scene, new Map(), E.LIBMAP, 500, false, "sans-serif", wide);
     expect(arcTo).toHaveBeenCalledTimes(4 * scene.seats.length);
     for (const seat of scene.seats) expect(labels).toContain(seat.short);
+  }
+});
+
+test("a hidden recording draws only seat numbers from the first frame through dawn", () => {
+  const source = { ...scene, seats: scene.seats.map((s, i) => ({ ...s, name: "Secret " + i, short: "X" + i })) };
+  const hidden = sceneForFile(source, true);
+  const pictures = new Map();
+  for (const reduced of [false, true]) {
+    const target = canvas(), base = canvas();
+    const layer = { ctx: base.ctx };
+    for (let frame = 0; frame <= nightMs(hidden) * 24 / 1000; frame++) {
+      drawNight(target.ctx, hidden, pictures, E.LIBMAP, frame * 1000 / 24, reduced, "sans-serif", false, layer);
+    }
+    const labels = [...base.labels, ...target.labels];
+    expect(labels.join(" ")).not.toMatch(/Secret|X\d/);
+    for (let i = 1; i <= 20; i++) expect(labels).toContain(String(i));
+    expect(labels).toContain("Seat 2 healed Seat 4");
+    expect(labels).toContain("Seat 8 and Seat 7");
+    expect(labels).toContain("Seat 7 was killed by a Bodyguard");
   }
 });
 
