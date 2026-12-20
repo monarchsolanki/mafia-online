@@ -16,6 +16,7 @@ import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
+import { Afterlife, AfterlifeScore } from "./Afterlife";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const PKEY = "omerta.player.v1", SEENKEY = "omerta.player.seen.v1", SCENEKEY = "omerta.player.scenes.v1", ROLESEEN = "omerta.player.roles.v1";
@@ -506,6 +507,13 @@ function WinStage({ r, onDone }: { r: any; onDone: () => void }) {
   );
 }
 
+/** A player who is out guesses from here once their death is announced, while the game runs. */
+function Guesses() {
+  const a = S.data.view.afterlife; if (!a || !a.open) return null;
+  return <Afterlife a={a} back={S.data.afterlife} people={(S.data.publicView || {}).players || []} toast={toast} reload={() => load()}
+    send={b => api("guess", { method: "POST", body: Object.assign(auth(), b) })} />;
+}
+
 /* ---------- the main screen while playing ---------- */
 function Ended({ r }: { r: any }) {
   return (
@@ -514,6 +522,7 @@ function Ended({ r }: { r: any }) {
         <h1 className="mega phase-title">{r.factionName} {r.faction === "draw" || String(r.faction).startsWith("solo:") ? "wins" : "win"}.</h1>
         <p className="lead" style={{ marginTop: 14 }}>{r.reason}</p>
       </section>
+      <AfterlifeScore a={S.data && S.data.view.afterlife} />
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
       <WatchNight scene={r.scene} story={r.story} />
@@ -583,11 +592,13 @@ function PlayScreen() {
         <p className="lead" style={{ marginTop: 14 }}>{night ? (night.steps.every((st: any) => st.type === "rest") ? "No kill tonight. Keep your eyes closed until the Mafia are called." : "Your move. Keep the screen to yourself.") : "Close your eyes and put your phone face down. The Game Master will wake you if your role acts."}</p>
       </section>}
       {ph === "night" && night && <div className="stack" style={{ marginTop: 22, gap: 14 }}>{night.steps.map((st: any) => st.type === "rest" ? <RestStep key={night.key + st.key} /> : st.type === "faction" ? <FactionStep key={night.key + st.key} st={st} /> : <PlayerStep key={night.key + st.key} st={st} />)}</div>}
+      {ph === "night" && <Guesses />}
       {ph === "day" && <>
         <section style={{ marginTop: "4vh" }}><h1 className="mega phase-title">Day {pv.day}.</h1></section>
         {me.today && me.today.mute && <p className="note warn" style={{ marginTop: 16 }}><Icon name="mute" size="sm" /><span><b>You’ve been blackmailed.</b> You may not speak today. You may still vote.</span></p>}
         {me.today && me.today.noVote && <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{me.today.why === "accused" ? <><b>Your accusation was wrong.</b> You may not vote today.</> : <><b>You’ve been silenced.</b> You may not vote today.</>}</span></p>}
         <Vote pv={pv} />
+        <Guesses />
         <Morning pv={pv} />
       </>}
       {me.chat && <Chat />}
