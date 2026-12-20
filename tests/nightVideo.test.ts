@@ -22,10 +22,62 @@ test("the export uses full names by default and a separate numbered copy when hi
   expect(scene).toEqual(original);
 });
 
+test("the named picture shows only the chosen night's deaths and saves, with no game results", () => {
+  const other = { ...story, nights: 9, winners: ["Kara"], headline: "Kara wins", reason: "Town won",
+    chapters: [{ label: "Night 9", lines: ["Nina died"] }], highlights: ["MVP: Tej"] };
+  const card = fallbackStory(scene, other, false);
+  expect(card.headline).toBe("Night 2");
+  expect(card.nights).toBe(1);
+  expect(card.chapters).toEqual([
+    { label: "At dawn", lines: ["Wen was shot by the Veteran.", "Pia was killed by the Serial Killer while guarding.", "Omar was killed by a Bodyguard."] },
+    { label: "Saved", lines: ["Dev was saved.", "Vik was saved."] },
+  ]);
+  expect(card.winners).toEqual([]);
+  expect(card.highlights).toEqual([]);
+  expect(card).toEqual(fallbackStory(scene, null, false));
+  expect(JSON.stringify(card)).not.toMatch(/Kara|Nina|Tej|MVP|Night 9|Town won/);
+});
+
+test("choosing a different night leaves out the other nights and the game-wide totals", () => {
+  const first = E.nightScene(fixture, 1)!;
+  for (const hidden of [false, true]) {
+    const card = fallbackStory(first, story, hidden);
+    expect(card).toMatchObject({ headline: "Night 1", nights: 1, highlights: [], winners: [] });
+    expect(card).toEqual(fallbackStory(first, null, hidden));
+    expect(JSON.stringify(card)).not.toMatch(/Pia|Omar|Wen|Vik|Ann Lee|Night 2/);
+    expect(card.chapters).toHaveLength(1);
+    expect(card.chapters[0].lines[0]).toContain(hidden ? "Seat " : "Sara");
+  }
+});
+
+test("a night with only saves reports no deaths and lists a saved player once", () => {
+  const card = fallbackStory({ ...scene, dawn: [] }, story, false);
+  expect(card.chapters).toEqual([
+    { label: "At dawn", lines: ["Everyone survived."] },
+    { label: "Saved", lines: ["Dev was saved.", "Vik was saved."] },
+  ]);
+});
+
+test("a busy night groups names to fit all 20 outcomes on one picture", () => {
+  const dawn = scene.seats.slice(0, 18).map(({ id }) => ({
+    id, outcome: "died" as const, caption: "{" + id + "} was killed by a Bodyguard",
+  }));
+  const effects = scene.seats.slice(18).map(({ id }) => ({ id, outcome: "saved" as const }));
+  const busy = { ...scene, dawn, beats: [{ ...scene.beats[0], effects }] };
+  const card = fallbackStory(busy, story, false);
+  const hidden = fallbackStory(busy, story, true);
+  for (const [index, seat] of scene.seats.entries()) {
+    const chapter = index < 18 ? 0 : 1;
+    expect(card.chapters[chapter].lines).toHaveLength(1);
+    expect(card.chapters[chapter].lines[0]).toContain(seat.name);
+    expect(hidden.chapters[chapter].lines[0]).toContain("Seat " + (index + 1));
+    expect(JSON.stringify(hidden.chapters)).not.toContain(seat.name);
+  }
+});
+
 test("a hidden fallback card never copies free text, winners or names from the story", () => {
   const named = { ...story, headline: "Ann Lee wins", reason: "secret reason", winners: ["winner"],
     chapters: [{ label: "Ann", lines: ["private cause"] }], highlights: ["host name"] };
-  expect(fallbackStory(scene, named, false)).toEqual(named);
   const card = fallbackStory(scene, named, true);
   expect(JSON.stringify(card)).not.toMatch(/Ann|secret|private|winner"|host name|Omar|Pia|Wen|Riya|Dev/);
   expect(JSON.stringify(card.chapters)).toContain("Seat 7 was killed by a Bodyguard");
