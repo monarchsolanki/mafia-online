@@ -16,6 +16,8 @@ import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
+import { Afterlife, AfterlifeScore } from "./Afterlife";
+import { forget as forgetGuesses } from "@/lib/client/guessPanel";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const PKEY = "omerta.player.v1", SEENKEY = "omerta.player.seen.v1", SCENEKEY = "omerta.player.scenes.v1", ROLESEEN = "omerta.player.roles.v1";
@@ -78,6 +80,7 @@ async function claim(seat: { id: string; name: string }) {
   S.busy = false; emit();
 }
 async function seated(seatId: string, j: { token: string; name: string; pin?: string }) {
+  forgetGuesses(); // a new seat on this phone starts with nothing of the last one
   S.me = { code: S.code, seat: seatId, token: j.token, name: j.name, pin: j.pin }; LS.set(PKEY, S.me); haptic(50);
   S.stage = "play"; S.pending = null; try { history.replaceState(history.state, "", "/play?room=" + S.code); } catch { /* blocked */ }
   await load(); connect(); ping("player");
@@ -108,9 +111,10 @@ function nextScene(j: any): Scene | null {
   return null;
 }
 async function load(markSeen?: boolean) {
-  if (!S.me) return;
+  const me = S.me; if (!me) return;
   try {
     const j = await api("view", { query: Object.assign(auth(), markSeen ? { seen: "1" } : {}) as Record<string, string> });
+    if (S.me !== me) return; // the player left or took another seat while this was on its way: it isn't theirs now
     const prev = S.data;
     const before = prev ? JSON.stringify(prev.view.results || []) : null;
     S.data = j; S.err = "";
@@ -131,6 +135,7 @@ async function load(markSeen?: boolean) {
     if (!S.scene) { const sc = nextScene(j); if (sc) { S.scene = sc; S.reveal = null; haptic(sc.kind === "win" ? [50, 30, 50, 30, 50] : [30, 40, 30]); } }
     emit();
   } catch (e: any) {
+    if (S.me !== me) return;
     if (e.status === 404 || e.status === 403) return leave(e.message === "seat-reset" ? "Your seat was opened on another phone, or the Game Master reset it. Join again — use your PIN if it asks." : "That game has ended or your seat was removed. Join again.");
     S.err = "Reconnecting…"; emit();
   }
@@ -149,7 +154,7 @@ function connect() {
 }
 function disconnect() { if (S.pollT) clearInterval(S.pollT); if (S.ch && S.sb) { try { S.sb.removeChannel(S.ch); } catch { /* gone */ } } S.ch = null; }
 function ping(event: "player" | "chat") { if (S.ch) Promise.resolve(S.ch.send({ type: "broadcast", event, payload: {} })).catch(() => {}); }
-function leave(msg?: string) { disconnect(); LS.del(PKEY); S.me = null; S.data = null; S.stage = "join"; S.err = msg || ""; S.reveal = null; S.scene = null; S.leaving = false; emit(); }
+function leave(msg?: string) { disconnect(); LS.del(PKEY); forgetGuesses(); S.me = null; S.data = null; S.stage = "join"; S.err = msg || ""; S.reveal = null; S.scene = null; S.leaving = false; emit(); }
 async function vote(target: string | null) {
   const v = S.data.publicView.vote; if (!v) return;
   const prev = S.data.myVote; S.data.myVote = target; emit();
@@ -506,6 +511,14 @@ function WinStage({ r, onDone }: { r: any; onDone: () => void }) {
   );
 }
 
+/** A player who is out guesses from here once their death is announced, while the game runs. */
+function Guesses() {
+  const a = S.data.view.afterlife; if (!a || !a.open) return null;
+  // the panel belongs to this seat: each save carries the seat that made it, never the one this phone holds later
+  return <Afterlife a={a} back={S.data.afterlife} who={auth()} people={(S.data.publicView || {}).players || []} toast={toast} reload={() => load()}
+    send={b => api("guess", { method: "POST", body: b })} />;
+}
+
 /* ---------- the main screen while playing ---------- */
 function Ended({ r }: { r: any }) {
   return (
@@ -514,6 +527,7 @@ function Ended({ r }: { r: any }) {
         <h1 className="mega phase-title">{r.factionName} {r.faction === "draw" || String(r.faction).startsWith("solo:") ? "wins" : "win"}.</h1>
         <p className="lead" style={{ marginTop: 14 }}>{r.reason}</p>
       </section>
+      <AfterlifeScore a={S.data && S.data.view.afterlife} />
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
       <WatchNight scene={r.scene} story={r.story} />
@@ -583,11 +597,13 @@ function PlayScreen() {
         <p className="lead" style={{ marginTop: 14 }}>{night ? (night.steps.every((st: any) => st.type === "rest") ? "No kill tonight. Keep your eyes closed until the Mafia are called." : "Your move. Keep the screen to yourself.") : "Close your eyes and put your phone face down. The Game Master will wake you if your role acts."}</p>
       </section>}
       {ph === "night" && night && <div className="stack" style={{ marginTop: 22, gap: 14 }}>{night.steps.map((st: any) => st.type === "rest" ? <RestStep key={night.key + st.key} /> : st.type === "faction" ? <FactionStep key={night.key + st.key} st={st} /> : <PlayerStep key={night.key + st.key} st={st} />)}</div>}
+      {ph === "night" && <Guesses />}
       {ph === "day" && <>
         <section style={{ marginTop: "4vh" }}><h1 className="mega phase-title">Day {pv.day}.</h1></section>
         {me.today && me.today.mute && <p className="note warn" style={{ marginTop: 16 }}><Icon name="mute" size="sm" /><span><b>You’ve been blackmailed.</b> You may not speak today. You may still vote.</span></p>}
         {me.today && me.today.noVote && <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{me.today.why === "accused" ? <><b>Your accusation was wrong.</b> You may not vote today.</> : <><b>You’ve been silenced.</b> You may not vote today.</>}</span></p>}
         <Vote pv={pv} />
+        <Guesses />
         <Morning pv={pv} />
       </>}
       {me.chat && <Chat />}

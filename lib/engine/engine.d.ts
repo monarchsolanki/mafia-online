@@ -132,6 +132,8 @@ export interface Game {
   replayTv?: { rev: number; playing: boolean; shift: number; done: boolean };
   /** The night the host chose to play back. Without it, the engine's best night plays. */
   sceneNight?: number;
+  /** The afterlife's scores, kept once the room has closed the guesses at the end. Never the guesses themselves. */
+  afterlife?: { scores: Record<string, AfterlifeScore> };
   /** The living players' ids as each night began, by night. Older games don't have it. */
   nightAlive?: Record<string, string[]>;
   executions: number;
@@ -156,6 +158,9 @@ export interface PlayerCard {
 
 export interface PlayedGame { id?: string; at?: number; n?: number; roles: Record<string, number>; liked?: number; saved?: boolean; result?: { faction: string; players?: [string, string, number, number][] } }
 export interface Award { id: string; title: string; ids: string[]; names: string[]; why: string }
+/** A dead player's guesses for one life, as the room returns them when the game ends. `at` is the room's clock in ms. */
+export interface AfterlifeGuess { seat: string; life: number; mafia: string[]; winner: "town" | "mafia" | "other" | null; rev?: number; at: number }
+export interface AfterlifeScore { score: number; at: number }
 export interface GameStory { headline: string; reason: string; faction: string; winners: string[]; players: number; nights: number; chapters: { label: string; lines: string[] }[]; highlights: string[] }
 export interface Twist { add: string; remove: string; addName: string; removeName: string; short: string; why: string; balance: { score: number; label: string; fair: boolean } }
 
@@ -203,6 +208,12 @@ declare const Engine: {
   nightScene(s: Game, n: number): NightScene | null;
   /** A smaller scene for a room short of space: same kind on the same players becomes one beat, with shorter captions. */
   compactScene(sc: NightScene): NightScene;
+  /** How many deaths the engine has recorded for a player: each life is guessed on its own. */
+  afterlifeLife(s: Game, id: string): number;
+  /** Whether a player has ever been shown the Mafia team, so they only guess who wins. */
+  knewMafia(s: Game, id: string): boolean;
+  /** Each dead player's score from their last life's guesses, once the game has ended with a winner. */
+  afterlifeScores(s: Game, guesses: AfterlifeGuess[]): Record<string, AfterlifeScore>;
   seatList(pool: Record<string, number>): string[];
   drunkCards(pool: Record<string, number>): number;
   setDrunk(s: Game, pid: string, on: boolean): Game;

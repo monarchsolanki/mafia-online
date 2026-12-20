@@ -53,6 +53,7 @@ const CFG: [string, Cfg[]][] = [
     ["voteTie", "sel", "On a tie", "", [["none", "Nobody is executed"], ["random", "Pick one at random"], ["host", "You break the tie"], ["revote", "Revote among the tied"]]],
     ["allowSkip", "bool", "Allow a vote for no execution"],
     ["ghostVotes", "bool", "Dead players keep one ghost vote", "Each player who dies may still cast one vote, once, for the rest of the game."],
+    ["afterlife", "bool", "Afterlife guesses", "Players who are out guess the Mafia and the winner on their phones. The best guess gets the Sixth sense award.", null, () => !!Online.room && Online.features().afterlife],
     ["ballotTimer", "sel", "Ballot timer", "A countdown on every phone while a vote is open. The vote still waits for you to lock it.", [[0, "Off"], [30, "30 seconds"], [45, "45 seconds"], [60, "1 minute"], [90, "90 seconds"], [120, "2 minutes"]]],
     ["lastWords", "sel", "Last words before an execution", "A countdown on every phone while the accused speaks.", [[0, "Off"], [15, "15 seconds"], [30, "30 seconds"], [45, "45 seconds"], [60, "1 minute"]]],
     ["mayorWeight", "sel", "A revealed Mayor's vote counts", "Scaled: 3 votes while more than 7 players are alive, then 2.", [["auto", "Scaled (3, then 2)"], ...rng(1, 5, x => "Always " + x)], hasMayor],
