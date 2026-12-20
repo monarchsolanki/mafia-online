@@ -516,6 +516,9 @@ figure.ans-card figcaption b { font-size: 1.5rem; font-weight: 720; letter-spaci
 .tv-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, calc(3 * var(--u)), 56px); padding: clamp(12px, calc(3 * var(--v)), 40px) clamp(16px, calc(4 * var(--u)), 72px) clamp(24px, calc(5 * var(--v)), 64px); align-items: start; }
 @media (min-width: 1000px) { .tv-main { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); } }
 .tv-main.tv-solo { grid-template-columns: minmax(0, 1fr); }
+.tv-will { padding: 16px clamp(16px, calc(4 * var(--u)), 72px) 28px; border-top: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); overflow-wrap: anywhere; }
+.tv-will p { margin-top: 8px; white-space: pre-wrap; font-size: clamp(1.25rem, calc(1.8 * var(--u)), 2.25rem); line-height: 1.24; }
+.tv-canvas .tv-will { flex: 0 0 calc(28 * var(--v)); min-height: 0; }
 .tv-stage { min-width: 0; padding-top: clamp(8px, calc(6 * var(--v)), 90px); }
 .tv-mega { font-size: clamp(3.6rem, calc(11 * var(--u)), 11rem); font-weight: 760; font-stretch: 76%; letter-spacing: -0.035em; line-height: 0.88; text-wrap: balance; overflow-wrap: anywhere; }
 .tv-big { font-size: clamp(2.6rem, calc(6.5 * var(--u)), 6.5rem); font-weight: 740; font-stretch: 80%; letter-spacing: -0.03em; line-height: 0.95; text-wrap: balance; }

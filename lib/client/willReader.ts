@@ -56,5 +56,5 @@ export function createWillReader(context: () => Context | null) {
     return done;
   }
 
-  return { read, current, decide, clear() { active = null; } };
+  return { read, current, decide, clear(seat?: string) { if (!seat || active?.key.seat === seat) active = null; } };
 }
