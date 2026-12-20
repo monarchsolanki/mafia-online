@@ -10,18 +10,25 @@ export function sceneForFile(scene: NightScene, hideNames: boolean): NightScene 
   })) };
 }
 
-// A full story may include host-written causes and names anywhere. For a
-// private card (or a trimmed room), rebuild from the ID-based night alone.
-export function fallbackStory(scene: NightScene, story: GameStory | null | undefined, hideNames: boolean): GameStory {
-  if (story && !hideNames) return story;
+// The whole-game story may be absent or contain unrelated awards and free
+// text. Both versions of the picture use only the selected night's ID slots.
+export function fallbackStory(scene: NightScene, _story: GameStory | null | undefined, hideNames: boolean): GameStory {
   const line = (caption: string) => captionFor(scene, caption, hideNames) + ".";
   const saved = new Set(scene.beats.flatMap(b => b.effects.filter(e => e.outcome === "saved").map(e => e.id)));
-  const deaths = scene.dawn.map(d => line(d.caption));
-  const chapters = [{ label: "At dawn", lines: deaths.length ? deaths : ["Everyone survived."] }];
-  if (saved.size) chapters.push({ label: "Saved", lines: [...saved].map(id => line("{" + id + "} was saved")) });
+  // A guard can stop one attack while another still kills the same player.
+  for (const death of scene.dawn) saved.delete(death.id);
+  // The story renderer drops a whole chapter if it overflows. On a busy
+  // night, group the names rather than spending two lines per death.
+  const compact = scene.dawn.length * 2 + saved.size > 14;
+  const list = (ids: string[]) => [ids.map(id => captionFor(scene, "{" + id + "}", hideNames)).join(", ")];
+  const chapters: GameStory["chapters"] = [];
+  if (!scene.dawn.length) chapters.push({ label: "At dawn", lines: ["Everyone survived."] });
+  else if (compact) chapters.push({ label: "Died", lines: list(scene.dawn.map(d => d.id)) });
+  else chapters.push({ label: "At dawn", lines: scene.dawn.map(d => line(d.caption)) });
+  if (saved.size) chapters.push({ label: "Saved", lines: compact ? list([...saved]) : [...saved].map(id => line("{" + id + "} was saved")) });
   return {
     headline: "Night " + scene.night, reason: "The night of the game.", faction: "solo", winners: [],
-    players: scene.seats.length, nights: story?.nights ?? scene.night, chapters, highlights: [],
+    players: scene.seats.length, nights: 1, chapters, highlights: [],
   };
 }
 
