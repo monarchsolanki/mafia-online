@@ -12,6 +12,8 @@ import { DeathScene } from "@/components/fx/DeathScene";
 import { VoteReveal, LastWords, BallotClock } from "@/components/fx/VoteDrama";
 import { StoryShare } from "@/components/fx/StoryShare";
 import { ReplaySteps } from "@/components/ui/Replay";
+import { Notes } from "@/components/player/Notes";
+import { notes, follow } from "@/lib/client/notes";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
@@ -59,6 +61,7 @@ const auth = () => ({ code: S.me!.code, seat: S.me!.seat, token: S.me!.token });
 /* ---------- the flow: code → name → playing ---------- */
 async function init() {
   S.me = LS.get<Me | null>(PKEY, null);
+  if (!S.me) follow(notes, null, null); // a phone that has left keeps no notes
   const roomQ = cleanCode(new URL(location.href).searchParams.get("room") || "");
   try { S.cfg = await api("config"); } catch (e: any) { S.cfg = null; S.err = e.message; }
   if (S.me && (!roomQ || roomQ === S.me.code)) { S.stage = "play"; emit(); await load(); connect(); return; }
@@ -118,6 +121,7 @@ async function load(markSeen?: boolean) {
     const prev = S.data;
     const before = prev ? JSON.stringify(prev.view.results || []) : null;
     S.data = j; S.err = "";
+    follow(notes, S.me, j); // this seat's notes for this game; the end of the game clears them
     if (before !== null && JSON.stringify(j.view.results || []) !== before && (j.view.results || []).length) haptic([60, 60, 60]);
     if (prev && freshRoles(j.view).some((r: any) => !(prev.view.roleNews || []).some((o: any) => o.key === r.key))) haptic([80, 40, 80, 40, 160]);
     if (prev && prev.view.alive && !j.view.alive) haptic([100, 50, 100, 50, 200]);
@@ -154,7 +158,7 @@ function connect() {
 }
 function disconnect() { if (S.pollT) clearInterval(S.pollT); if (S.ch && S.sb) { try { S.sb.removeChannel(S.ch); } catch { /* gone */ } } S.ch = null; }
 function ping(event: "player" | "chat") { if (S.ch) Promise.resolve(S.ch.send({ type: "broadcast", event, payload: {} })).catch(() => {}); }
-function leave(msg?: string) { disconnect(); LS.del(PKEY); forgetGuesses(); S.me = null; S.data = null; S.stage = "join"; S.err = msg || ""; S.reveal = null; S.scene = null; S.leaving = false; emit(); }
+function leave(msg?: string) { disconnect(); LS.del(PKEY); forgetGuesses(); follow(notes, null, null); S.me = null; S.data = null; S.stage = "join"; S.err = msg || ""; S.reveal = null; S.scene = null; S.leaving = false; emit(); }
 async function vote(target: string | null) {
   const v = S.data.publicView.vote; if (!v) return;
   const prev = S.data.myVote; S.data.myVote = target; emit();
@@ -555,10 +559,10 @@ function Players({ pv }: { pv: any }) {
   return (
     <section className="section">
       <div className="section-head"><h2 className="title">Players</h2><span className="small muted">{alive.length} alive · {dead.length} out</span></div>
-      <div className="row" style={{ gap: 6 }}>
+      {notes.scope() && S.me ? <Notes players={pv.players} self={S.me.seat} /> : <div className="row" style={{ gap: 6 }}>
         {alive.map((p: any) => <span key={p.id} className="chip">{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
         {dead.map((p: any) => <span key={p.id} className="chip muted" style={{ textDecoration: "line-through" }}>{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
-      </div>
+      </div>}
     </section>
   );
 }
