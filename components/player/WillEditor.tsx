@@ -60,7 +60,7 @@ function Editor({ view, will, save, refresh }: Pick<Props, "save" | "refresh"> &
   const status = extra > 0 ? "Remove " + extra + (extra === 1 ? " character" : " characters") + " to save."
     : draft.state === "loading" ? "Couldn’t load your will. Trying again."
     : draft.state === "checking" ? "Checking the saved will…"
-    : draft.state === "blocked" ? "Not saved. Check your game before editing."
+    : draft.state === "blocked" ? "Not saved. Copy your text, then rejoin the game."
     : draft.state === "conflict" ? "Another edit was saved. Choose which to keep."
     : draft.state === "retry" ? "Not saved yet. Trying again."
     : draft.state === "pending" ? "Saving…"

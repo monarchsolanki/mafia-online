@@ -303,5 +303,6 @@ declare const Engine: {
   pendingWills(s: Game): WillKey[];
   decideWill(s: Game, key: WillKey, body: string | null): boolean;
   shownWills(s: Game): ShownWill[];
+  readonly WILL_LIMIT: number;
 };
 export default Engine;
