@@ -5,6 +5,7 @@
 import { describe, expect, test } from "vitest";
 import E from "@/lib/engine/engine";
 import type { AfterlifeGuess } from "@/lib/engine/engine";
+import { migrate } from "@/lib/client/store";
 
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Omar", "Pia", "Ravi", "Sara"];
 
@@ -225,5 +226,18 @@ describe("the Sixth sense award", () => {
     expect(E.awards(s)).toEqual([]);
     const t = game(TEN); kill(t, "Omar"); win(t, "town");
     expect(sixth(t)).toBeUndefined();
+  });
+});
+
+describe("the rule", () => {
+  test("Afterlife guesses is on in new games and in games saved before it, and stays off once turned off", () => {
+    expect(E.newGame().config.afterlife).toBe(true);
+    const s: any = E.newGame();
+    delete s.config.afterlife;
+    migrate(s);
+    expect(s.config.afterlife).toBe(true);
+    s.config.afterlife = false;
+    migrate(s);
+    expect(s.config.afterlife).toBe(false);
   });
 });
