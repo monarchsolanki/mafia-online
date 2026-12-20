@@ -67,6 +67,30 @@ function checkNightChoice(view: any, b: any): { step_key: string; ab: string | n
   if (ab.kind === "hypnotize") { if (!(ab.msgs || []).includes(o.msg)) fail(400, "Pick a message."); opts.msg = o.msg; }
   return { step_key: st.key, ab: ab.id, targets: t, opts };
 }
+/* The afterlife: a player who is out guesses who the Mafia are and who wins. The Game Master's phone puts what each seat may
+   guess in that seat's view, so the room checks every guess against it, as it does night choices. */
+const AFTERLIFE_WINNERS = ["town", "mafia", "other"];
+const GAME_OVER = "The game is over. Your last saved guesses count.";
+const validGame = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+async function checkGuess(store: Store, code: string, seat: any, b: any) {
+  const a = seat.view && seat.view.afterlife;
+  if (!a || !validGame(a.game)) fail(403, "You can’t guess right now.");
+  if (b.game !== a.game || b.life !== a.life) fail(409, "The game has moved on. Your screen will update.");
+  if (a.open !== true) fail(409, GAME_OVER);
+  if (!Number.isInteger(b.rev) || b.rev < 1 || b.rev > 1e9) fail(400, "Bad guess.");
+  const winner = b.winner == null ? null : b.winner;
+  if (winner !== null && !AFTERLIFE_WINNERS.includes(winner)) fail(400, "Pick Town, Mafia or Someone else.");
+  const picks: unknown[] = Array.isArray(b.mafia) ? b.mafia : fail(400, "Bad guess.");
+  if (picks.length > LIMITS.seats || !picks.every(validId) || new Set(picks).size !== picks.length) fail(400, "Bad guess.");
+  if (picks.length && a.mafia !== true) fail(400, "You’ve seen the Mafia, so just guess who wins.");
+  // a living player can be picked; a pick already saved stays allowed after that player dies
+  const listed = (id: unknown) => (a.choices || []).some((c: any) => c && c.id === id);
+  if (picks.some(id => !listed(id))) {
+    const { saved } = await store.getGuess(code, a.game, seat.seat_id, a.life);
+    if (picks.some(id => !listed(id) && !(saved && saved.mafia.includes(id as string)))) fail(400, "That player can’t be chosen.");
+  }
+  return { game_id: a.game as string, seat_id: seat.seat_id as string, life: a.life as number, rev: b.rev as number, mafia: (picks as string[]).slice().sort(), winner };
+}
 const chatOut = (rows: any[], me: string) => rows.map(m => ({ id: Number(m.id), name: m.name, body: m.body, at: m.created_at, mine: m.seat_id === me }));
 
 async function hostRoom(store: Store, b: any) {
@@ -89,7 +113,9 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
   switch (action) {
     case "config": {
       const c = config();
-      return { realtime: c.url && c.publishableKey ? { url: c.url, key: c.publishableKey } : null, storage: store.kind };
+      // which newer tables exist: until the owner runs the new schema, the features that need them stay hidden
+      let afterlife = false; try { await store.probeAfterlife(); afterlife = true; } catch { /* hidden */ }
+      return { realtime: c.url && c.publishableKey ? { url: c.url, key: c.publishableKey } : null, storage: store.kind, features: { afterlife } };
     }
     case "create": {
       if (!isPost) fail(405, "Use POST.");
@@ -115,7 +141,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       const publicView = b.publicView && typeof b.publicView === "object" ? b.publicView : {};
       if (size(publicView) > LIMITS.publicView) fail(413, "Public view too large.");
       await store.upsertSeats(room.code, rows);
-      await store.deleteSeatsExcept(room.code, rows.map((r: any) => r.seat_id));
+      const keep = rows.map((r: any) => r.seat_id);
+      await Promise.all([store.deleteSeatsExcept(room.code, keep), store.deleteGuesses(room.code, { keep }).catch(() => { /* housekeeping only */ })]);
       await store.updateRoom(room.code, { version: Number(b.version) || Date.now(), public_view: publicView, updated_at: new Date().toISOString() });
       return { ok: true };
     }
@@ -140,6 +167,7 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       const room = await hostRoom(store, b);
       if (!validId(b.seatId)) fail(400, "Bad seat.");
       await store.patchSeat(room.code, b.seatId, { token_hash: null, claimed_at: null, seen_at: null });
+      try { await store.deleteGuesses(room.code, { seat: b.seatId }); } catch { /* no table yet */ }
       return { ok: true };
     }
     case "close": {
@@ -217,8 +245,13 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
         try { for (const r of await store.listNightActions(code, view.night.key)) if ((view.night.steps || []).some((x: any) => x.key === r.step_key)) sent[r.step_key] = { ab: r.ab, targets: r.targets || [], opts: r.opts || {}, at: r.updated_at, mine: r.seat_id === seat.seat_id }; }
         catch { sent = {}; }
       }
+      // this seat's own guesses, so a reload or a rejoin shows them: missing (no key), empty (saved: null) or failed
+      let afterlife: any;
+      if (view.afterlife && validGame(view.afterlife.game)) {
+        try { afterlife = await store.getGuess(code, view.afterlife.game, seat.seat_id, view.afterlife.life); } catch { afterlife = { failed: true }; }
+      }
       // now/at (both server time) let a phone tell how old the Game Master's last update is without trusting its own clock
-      return { version: room!.version, name: seat.name, view, publicView: pv, myVote: myVote ? myVote.target : null, chat, sent, now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null };
+      return { version: room!.version, name: seat.name, view, publicView: pv, myVote: myVote ? myVote.target : null, chat, sent, now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null, ...(afterlife ? { afterlife } : {}) };
     }
     case "vote": {
       if (!isPost) fail(405, "Use POST.");
@@ -254,6 +287,31 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (body.length > CHAT_MAX) fail(400, `Keep it under ${CHAT_MAX} characters.`);
       await store.insertChat(code, { channel: c.channel, seat_id: seat.seat_id, name: seat.name, body });
       return { ok: true, chat: chatOut(await store.listChat(code, c.channel, CHAT_PAGE), seat.seat_id) };
+    }
+    case "guess": {
+      if (!isPost) fail(405, "Use POST.");
+      const code = cleanCode(b.code);
+      const seat = await playerSeat(store, code, b.seat, b.token);
+      const r = await store.saveGuess(code, await checkGuess(store, code, seat, b));
+      if (r.result === "closed") fail(409, GAME_OVER);
+      if (r.result === "stale") fail(409, "A newer change is already saved.");
+      return { ok: true, rev: r.rev };
+    }
+    case "closeGuesses": {
+      // the Game Master's phone, once the game has ended and before the result reaches any screen
+      if (!isPost) fail(405, "Use POST.");
+      const room = await hostRoom(store, b);
+      if (!validGame(b.game)) fail(400, "Bad game.");
+      const list = await store.closeGuesses(room.code, b.game);
+      return list === null ? { missing: true } : { guesses: list };
+    }
+    case "openGuesses": {
+      // the Game Master undid the end
+      if (!isPost) fail(405, "Use POST.");
+      const room = await hostRoom(store, b);
+      if (!validGame(b.game)) fail(400, "Bad game.");
+      await store.openGuesses(room.code, b.game);
+      return { ok: true };
     }
     default: return fail(400, "Unknown action.");
   }

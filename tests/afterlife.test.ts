@@ -241,3 +241,17 @@ describe("the rule", () => {
     expect(s.config.afterlife).toBe(false);
   });
 });
+
+describe("a rematch", () => {
+  test("starts with a new game id and none of the last game's scores", () => {
+    const s = game(TEN);
+    kill(s, "Omar"); win(s, "town");
+    s.afterlife = { scores: E.afterlifeScores(s, [guess(s, "Omar", ["Aman"], "town")]) };
+    expect(E.awards(s).map((a: any) => a.id)).toContain("sixth");
+    for (const mode of ["same", "reshuffle", "setup"] as const) {
+      const next: any = E.restartGame(s, mode);
+      expect(next.id).not.toBe(s.id);
+      expect(next.afterlife).toBeUndefined();
+    }
+  });
+});

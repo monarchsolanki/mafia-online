@@ -22,12 +22,35 @@ async function expectErr(p: Promise<unknown>, status: number) {
 
 // ---- a minimal PostgREST stand-in: eq / is.null / lt / not.in filters, select, order, upsert-merge, PATCH representation, DELETE
 function fakePostgrest() {
-  const db: Record<string, any[]> = { rooms: [], seats: [], votes: [], night_actions: [], chat_messages: [], hosts: [], host_sessions: [], host_items: [] };
-  const keys: Record<string, string[]> = { rooms: ["code"], seats: ["room_code", "seat_id"], votes: ["room_code", "seat_id", "vote_key"], night_actions: ["room_code", "night_key", "step_key"], chat_messages: ["id"], hosts: ["id"], host_sessions: ["token_hash"], host_items: ["id"] };
+  const db: Record<string, any[]> = { rooms: [], seats: [], votes: [], night_actions: [], chat_messages: [], hosts: [], host_sessions: [], host_items: [], afterlife_guesses: [] };
+  const keys: Record<string, string[]> = { rooms: ["code"], seats: ["room_code", "seat_id"], votes: ["room_code", "seat_id", "vote_key"], night_actions: ["room_code", "night_key", "step_key"], chat_messages: ["id"], hosts: ["id"], host_sessions: ["token_hash"], host_items: ["id"], afterlife_guesses: ["room_code", "game_id", "seat_id", "life"] };
   let seq = 0;
   const unique: Record<string, string[]> = { hosts: ["username"] };
   const seen: string[] = []; let mode = "";
-  const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "lt" ? String(row[col]) < val : op === "not.in" ? !val.includes(String(row[col])) : true);
+  const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "not.is" ? (val === "null" ? row[col] != null : false) : op === "lt" ? String(row[col]) < val : op === "not.in" ? !val.includes(String(row[col])) : true);
+  // the afterlife's three SQL functions (supabase/schema.sql), each one step like the database's lock makes them
+  const rpc: Record<string, (a: any) => any> = {
+    afterlife_save(a) {
+      const rows = db.afterlife_guesses, same = (r: any) => r.room_code === a.p_room && r.game_id === a.p_game;
+      if (rows.some(r => same(r) && r.seat_id === "*")) return { result: "closed", rev: 0 };
+      const cur = rows.find(r => same(r) && r.seat_id === a.p_seat && r.life === a.p_life);
+      if (cur && (a.p_rev < cur.rev || (a.p_rev === cur.rev && (JSON.stringify(cur.mafia) !== JSON.stringify(a.p_mafia) || cur.winner !== a.p_winner)))) return { result: "stale", rev: cur.rev };
+      if (cur && a.p_rev === cur.rev) return { result: "same", rev: cur.rev };
+      const at = new Date().toISOString();
+      if (cur) Object.assign(cur, { rev: a.p_rev, mafia: a.p_mafia, winner: a.p_winner, updated_at: at });
+      else rows.push({ room_code: a.p_room, game_id: a.p_game, seat_id: a.p_seat, life: a.p_life, rev: a.p_rev, mafia: a.p_mafia, winner: a.p_winner, closed: null, updated_at: at });
+      return { result: "saved", rev: a.p_rev };
+    },
+    afterlife_close(a) {
+      const rows = db.afterlife_guesses, same = (r: any) => r.room_code === a.p_room && r.game_id === a.p_game;
+      const done = rows.find(r => same(r) && r.seat_id === "*"); if (done) return done.closed;
+      const list = rows.filter(r => same(r) && r.seat_id !== "*").sort((x, y) => (x.seat_id < y.seat_id ? -1 : x.seat_id > y.seat_id ? 1 : x.life - y.life))
+        .map(r => ({ seat: r.seat_id, life: r.life, mafia: r.mafia, winner: r.winner, rev: r.rev, at: Date.parse(r.updated_at) }));
+      rows.push({ room_code: a.p_room, game_id: a.p_game, seat_id: "*", life: 0, rev: 0, mafia: [], winner: null, closed: list, updated_at: new Date().toISOString() });
+      return list;
+    },
+    afterlife_open(a) { db.afterlife_guesses = db.afterlife_guesses.filter(r => !(r.room_code === a.p_room && r.game_id === a.p_game && r.seat_id === "*")); return null; },
+  };
   const server = http.createServer((req, res) => {
     let body = ""; req.on("data", c => (body += c)); req.on("end", () => {
       const send = (status: number, data: any) => { res.statusCode = status; res.setHeader("Content-Type", "application/json"); res.end(data === null ? "" : JSON.stringify(data)); };
@@ -38,13 +61,19 @@ function fakePostgrest() {
       if (mode === "paused") return send(540, { message: "Project is paused" });
       if (mode === "origin") { res.statusCode = 526; res.setHeader("Content-Type", "text/plain"); return res.end("<title>supabase.co | 526: Invalid SSL certificate</title>"); }
       if (!req.headers.apikey) return send(401, { message: "no apikey" });
-      if (!db[table]) return send(404, {});
+      if (table.startsWith("rpc/")) {
+        const fn = rpc[table.slice(4)];
+        if (!fn || req.method !== "POST" || !db.afterlife_guesses) return send(404, { code: "PGRST202", message: `Could not find the function public.${table.slice(4)} in the schema cache` });
+        const out = fn(JSON.parse(body || "{}")); return out === null ? send(204, null) : send(200, out);
+      }
+      if (!db[table]) return send(404, { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` });
       const filters: any[] = []; let order: string[] | null = null; let onConflict: string[] | null = null; let limit = 0;
       for (const [k, v] of u.searchParams) {
         if (k === "select") continue; if (k === "order") { order = v.split("."); continue; } if (k === "on_conflict") { onConflict = v.split(","); continue; }
         if (k === "limit") { limit = +v; continue; }
         if (v.startsWith("eq.")) filters.push([k, "eq", v.slice(3)]); else if (v.startsWith("neq.")) filters.push([k, "neq", v.slice(4)]); else if (v.startsWith("is.")) filters.push([k, "is", v.slice(3)]);
         else if (v.startsWith("lt.")) filters.push([k, "lt", v.slice(3)]);
+        else if (v.startsWith("not.is.")) filters.push([k, "not.is", v.slice(7)]);
         else if (v.startsWith("not.in.(")) filters.push([k, "not.in", v.slice(8, -1).split(",")]); else return send(400, { message: `bad filter ${k}=${v}` });
       }
       const prefer = String(req.headers.prefer || ""); const rows = db[table];
@@ -67,7 +96,7 @@ function fakePostgrest() {
       if (req.method === "PATCH") { const p = JSON.parse(body); const hit = rows.filter(r => match(r, filters)); hit.forEach(r => Object.assign(r, p)); return send(200, prefer.includes("return=representation") ? hit : null); }
       if (req.method === "DELETE") {
         const del = rows.filter(r => match(r, filters)); db[table] = rows.filter(r => !del.includes(r));
-        if (table === "rooms") for (const r of del) for (const t of ["seats", "votes", "night_actions", "chat_messages"]) db[t] = db[t].filter(s => s.room_code !== r.code);
+        if (table === "rooms") for (const r of del) for (const t of ["seats", "votes", "night_actions", "chat_messages", "afterlife_guesses"]) db[t] = db[t].filter(s => s.room_code !== r.code);
         if (table === "hosts") for (const r of del) { db.host_sessions = db.host_sessions.filter(s => s.host_id !== r.id); db.host_items = db.host_items.filter(s => s.host_id !== r.id); }
         return send(204, null);
       }
@@ -237,6 +266,116 @@ function roomSuite(label: string, makeStore: () => Store) {
     await call("POST", { action: "close" }, { code, hostSecret });
   });
 
+  test(`${label}: afterlife — guesses save as revisions, stay private, close once and reopen on undo`, async () => {
+    const store = makeStore();
+    const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: true });
+    const { code, hostSecret } = await call("POST", { action: "create" });
+    const seats = [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }, { id: "p3", name: "Aman" }, { id: "p4", name: "Dev" }];
+    const both = [{ id: "p2", name: "Rahul" }, { id: "p3", name: "Aman" }];
+    const out = (life: number, over?: any) => ({ afterlife: Object.assign({ game: "g1", life, open: true, mafia: true, choices: both }, over) });
+    const views: any = { p1: out(1), p2: {}, p3: {}, p4: out(1, { mafia: false }) };
+    const sync = () => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats, views, publicView: { phase: "day", game: "g1" } });
+    await sync();
+    const tok: Record<string, string> = {};
+    for (const s of ["p1", "p2", "p4"]) tok[s] = (await call("POST", { action: "claim" }, { code, seatId: s })).token;
+    const guess = (seat: string, b: any) => call("POST", { action: "guess" }, Object.assign({ code, seat, token: tok[seat], game: "g1", life: 1, mafia: [], winner: null }, b));
+    const back = async (seat: string) => (await call("GET", { action: "view", code, seat, token: tok[seat] })).afterlife;
+    const close = (game = "g1") => call("POST", { action: "closeGuesses" }, { code, hostSecret, game });
+    const open = (game = "g1") => call("POST", { action: "openGuesses" }, { code, hostSecret, game });
+
+    // nothing saved yet; a living seat has no afterlife and can't guess
+    expect(await back("p1")).toEqual({ saved: null, closed: false });
+    expect(await back("p2")).toBeUndefined();
+    await expectErr(guess("p2", { rev: 1, winner: "town" }), 403);
+    await expectErr(guess("p1", { token: "nope", rev: 1, winner: "town" }), 403);
+    // another game or another life is a screen that has moved on
+    await expectErr(guess("p1", { game: "g0", rev: 1, winner: "town" }), 409);
+    await expectErr(guess("p1", { life: 2, rev: 1, winner: "town" }), 409);
+    // only the view's choices, once each, and only the three answers
+    await expectErr(guess("p1", { rev: 1, mafia: ["p1"] }), 400);
+    await expectErr(guess("p1", { rev: 1, mafia: ["p4"] }), 400);
+    await expectErr(guess("p1", { rev: 1, mafia: ["p2", "p2"] }), 400);
+    await expectErr(guess("p1", { rev: 1, mafia: "p2" }), 400);
+    await expectErr(guess("p1", { rev: 1, winner: "jester" }), 400);
+    await expectErr(guess("p1", { rev: 0, winner: "town" }), 400);
+    await expectErr(guess("p1", { rev: 1.5, winner: "town" }), 400);
+    // a player who was shown the Mafia only guesses who wins
+    await expectErr(guess("p4", { rev: 1, mafia: ["p2"], winner: "town" }), 400);
+    expect(await guess("p4", { rev: 1, winner: "town" })).toEqual({ ok: true, rev: 1 });
+
+    // revisions: a retry is safe, a late or different save never replaces a newer one
+    expect(await guess("p1", { rev: 1, mafia: ["p3", "p2"] })).toEqual({ ok: true, rev: 1 });
+    expect((await back("p1")).saved).toEqual({ mafia: ["p2", "p3"], winner: null, rev: 1 });
+    expect(await guess("p1", { rev: 1, mafia: ["p2", "p3"] })).toEqual({ ok: true, rev: 1 });
+    await expectErr(guess("p1", { rev: 1, mafia: ["p2"] }), 409);
+    expect(await guess("p1", { rev: 3, mafia: ["p2"], winner: "mafia" })).toEqual({ ok: true, rev: 3 });
+    await expectErr(guess("p1", { rev: 2, mafia: ["p3"], winner: "town" }), 409);
+    expect((await back("p1")).saved).toEqual({ mafia: ["p2"], winner: "mafia", rev: 3 });
+
+    // Rahul dies: he's no longer a choice, but a pick of him stays and can still be removed
+    views.p1 = out(1, { choices: [{ id: "p3", name: "Aman" }] }); await sync();
+    expect(await guess("p1", { rev: 4, mafia: ["p2", "p3"], winner: "mafia" })).toEqual({ ok: true, rev: 4 });
+    await expectErr(guess("p1", { rev: 5, mafia: ["p4"], winner: "mafia" }), 400);
+
+    // nothing the Game Master polls, another seat or the TV reads ever carries a guess
+    const st = await call("POST", { action: "status" }, { code, hostSecret, chat: true, voteKey: "D1R1", nightKey: "x" });
+    expect(JSON.stringify(st)).not.toMatch(/winner|afterlife|"rev"/);
+    expect(JSON.stringify(await call("GET", { action: "view", code, seat: "p2", token: tok.p2 }))).not.toMatch(/winner|"saved"/);
+    expect(JSON.stringify(await call("GET", { action: "stage", code }))).not.toMatch(/winner|"saved"/);
+
+    // the end: one list, by the room's clock; the same list again; nothing after it
+    await expectErr(call("POST", { action: "closeGuesses" }, { code, hostSecret: "wrong", game: "g1" }), 403);
+    await expectErr(call("POST", { action: "closeGuesses" }, { code, hostSecret, game: "" }), 400);
+    const ended = await close();
+    expect(ended.guesses.map((g: any) => [g.seat, g.life, g.mafia, g.winner, g.rev])).toEqual([["p1", 1, ["p2", "p3"], "mafia", 4], ["p4", 1, [], "town", 1]]);
+    expect(ended.guesses.every((g: any) => Number.isInteger(g.at) && Math.abs(Date.now() - g.at) < 60e3)).toBe(true);
+    await expectErr(guess("p1", { rev: 5, mafia: ["p3"], winner: "town" }), 409); // the view is still open: the room refuses anyway
+    expect(await close()).toEqual(ended);
+    expect(await back("p1")).toEqual({ saved: { mafia: ["p2", "p3"], winner: "mafia", rev: 4 }, closed: true });
+    expect(JSON.stringify(await call("POST", { action: "status" }, { code, hostSecret }))).not.toMatch(/winner|afterlife/);
+    expect((await close("g2")).guesses).toEqual([]); // each game closes on its own
+
+    // the Game Master undoes the end: the late guess never landed, and guesses open again
+    expect(await open()).toEqual({ ok: true });
+    expect(await back("p1")).toEqual({ saved: { mafia: ["p2", "p3"], winner: "mafia", rev: 4 }, closed: false });
+    // a retried save keeps its time, so a retry never loses the tie-break
+    await new Promise(r => setTimeout(r, 15));
+    expect(await guess("p1", { rev: 4, mafia: ["p3", "p2"], winner: "mafia" })).toEqual({ ok: true, rev: 4 });
+    expect((await close()).guesses).toEqual(ended.guesses);
+    await open();
+    expect(await guess("p1", { rev: 5, mafia: ["p3"], winner: "town" })).toEqual({ ok: true, rev: 5 });
+
+    // a guess and the close racing each other: answered ok means counted, in either order
+    for (const first of ["guess", "close"]) {
+      await open();
+      const rev = first === "guess" ? 6 : 7;
+      const early = first === "close" ? close() : null;
+      const g = guess("p1", { rev, mafia: [], winner: "other" }).then(() => true, (e: any) => { expect(e.status).toBe(409); return false; });
+      const c = early || close();
+      const [ok, list] = [await g, await c];
+      expect(list.guesses.find((x: any) => x.seat === "p1").rev === rev).toBe(ok);
+    }
+
+    // brought back and killed again: a fresh life, and the old life's requests can't touch it
+    await open();
+    views.p1 = out(2); await sync();
+    expect(await back("p1")).toEqual({ saved: null, closed: false });
+    await expectErr(guess("p1", { life: 1, rev: 9, winner: "town" }), 409);
+    expect(await guess("p1", { life: 2, rev: 1, winner: "mafia" })).toEqual({ ok: true, rev: 1 });
+
+    // resetting a seat removes its guesses; removing a seat removes its rows; the closing row stays
+    await call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" });
+    tok.p1 = (await call("POST", { action: "claim" }, { code, seatId: "p1" })).token;
+    expect(await back("p1")).toEqual({ saved: null, closed: false });
+    expect(await guess("p1", { life: 2, rev: 1, winner: "town" })).toEqual({ ok: true, rev: 1 });
+    delete views.p4; await call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: seats.filter(s => s.id !== "p4"), views, publicView: { phase: "day", game: "g1" } });
+    expect((await close()).guesses.map((g: any) => [g.seat, g.life])).toEqual([["p1", 2]]);
+    expect((await close("g2")).guesses).toEqual([]);
+    await call("POST", { action: "close" }, { code, hostSecret });
+    await expectErr(close(), 404);
+  });
+
   test(`${label}: host accounts — sign up, log in, lock out, recover, sessions`, async () => {
     const store = makeStore();
     const req = (token?: string) => new Request("https://omerta.test/api/auth", { headers: token ? { cookie: `${COOKIE}=${token}` } : {} });
@@ -314,6 +453,36 @@ describe("Supabase REST stand-in", () => {
     expect(fake.seen.some(s => /token_hash=is\.null/.test(s))).toBe(true);
     expect(fake.seen.some(s => /seat_id=not\.in\.\(p1,p2\)/.test(s))).toBe(true);
     expect(fake.seen.some(s => /^PATCH \/rest\/v1\/host_items\?host_id=eq\.[0-9a-f-]+&id=eq\./.test(s))).toBe(true);
+  });
+  test("REST: the afterlife uses the database's functions and never filters on the closing row's seat", () => {
+    for (const fn of ["afterlife_save", "afterlife_close", "afterlife_open"]) expect(fake.seen).toContain(`POST /rest/v1/rpc/${fn}`);
+    expect(fake.seen.some(s => /^DELETE \/rest\/v1\/afterlife_guesses\?room_code=eq\.[A-Z]{5}&closed=is\.null&seat_id=not\.in\.\(p1,p2,p3\)$/.test(s))).toBe(true);
+    expect(fake.seen.some(s => /afterlife_guesses\?room_code=eq\.[A-Z]{5}&game_id=eq\.g1&closed=not\.is\.null/.test(s))).toBe(true);
+    expect(fake.seen.filter(s => s.includes("afterlife") && /seat_id=[^&]*(\*|%2A)/.test(s))).toEqual([]);
+  });
+  test("REST: with the old schema the afterlife stays hidden and everything else keeps working", async () => {
+    const table = fake.db.afterlife_guesses; delete fake.db.afterlife_guesses;
+    try {
+      const store = getStore();
+      const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+      expect((await call("GET", { action: "config" })).features).toEqual({ afterlife: false });
+      const { code, hostSecret } = await call("POST", { action: "create" });
+      const seats = [{ id: "p1", name: "Priya" }, { id: "p2", name: "Rahul" }];
+      const views = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
+      await call("POST", { action: "sync" }, { code, hostSecret, version: 1, seats, views, publicView: { phase: "day" } });
+      await call("POST", { action: "sync" }, { code, hostSecret, version: 2, seats: seats.slice(0, 1), views, publicView: { phase: "day" } });
+      const token = (await call("POST", { action: "claim" }, { code, seatId: "p1" })).token;
+      const v = await call("GET", { action: "view", code, seat: "p1", token });
+      expect(v.afterlife).toEqual({ failed: true }); expect(v.name).toBe("Priya");
+      await expectErr(call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev: 1, mafia: [], winner: "town" }), 502);
+      expect(await call("POST", { action: "closeGuesses" }, { code, hostSecret, game: "g1" })).toEqual({ missing: true });
+      expect(await call("POST", { action: "openGuesses" }, { code, hostSecret, game: "g1" })).toEqual({ ok: true });
+      expect(await call("POST", { action: "resetSeat" }, { code, hostSecret, seatId: "p1" })).toEqual({ ok: true });
+      const d = await diagnose();
+      expect(d.ok).toBe(false);
+      expect(d.steps.find(s => s.name === "Table “afterlife_guesses”")).toMatchObject({ ok: false, fix: expect.stringContaining("supabase/schema.sql") });
+      expect(d.steps.filter(s => !s.ok).map(s => s.name)).toEqual(["Table “afterlife_guesses”"]);
+    } finally { fake.db.afterlife_guesses = table; }
   });
   test("diagnose: healthy, missing tables, rejected key, paused, origin down, unreachable", async () => {
     let d = await diagnose();
