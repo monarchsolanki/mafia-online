@@ -58,14 +58,34 @@ test("a night with only saves reports no deaths and lists a saved player once", 
   ]);
 });
 
+test("a player saved from one attack but killed by another appears only at dawn", () => {
+  const omar = scene.seats.find(s => s.name === "Omar")!.id;
+  const riya = scene.seats.find(s => s.name === "Riya")!.id;
+  const night: typeof scene = {
+    ...scene,
+    beats: [{ kind: "guard", from: [riya], to: [omar], effects: [{ id: omar, outcome: "saved" }],
+      caption: "{" + riya + "} guarded {" + omar + "}" }],
+    dawn: [{ id: omar, outcome: "died", caption: "{" + omar + "} was killed by the Serial Killer" }],
+  };
+  for (const hidden of [false, true]) {
+    const name = hidden ? "Seat 7" : "Omar";
+    expect(fallbackStory(night, story, hidden).chapters).toEqual([
+      { label: "At dawn", lines: [name + " was killed by the Serial Killer."] },
+    ]);
+  }
+});
+
 test("a busy night groups names to fit all 20 outcomes on one picture", () => {
   const dawn = scene.seats.slice(0, 18).map(({ id }) => ({
     id, outcome: "died" as const, caption: "{" + id + "} was killed by a Bodyguard",
   }));
-  const effects = scene.seats.slice(18).map(({ id }) => ({ id, outcome: "saved" as const }));
+  // Seat 18 was also protected, but died. Only seats 19 and 20 survived.
+  const effects = scene.seats.slice(17).map(({ id }) => ({ id, outcome: "saved" as const }));
   const busy = { ...scene, dawn, beats: [{ ...scene.beats[0], effects }] };
   const card = fallbackStory(busy, story, false);
   const hidden = fallbackStory(busy, story, true);
+  expect(card.chapters[1].lines).toEqual([scene.seats.slice(18).map(s => s.name).join(", ")]);
+  expect(hidden.chapters[1].lines).toEqual(["Seat 19, Seat 20"]);
   for (const [index, seat] of scene.seats.entries()) {
     const chapter = index < 18 ? 0 : 1;
     expect(card.chapters[chapter].lines).toHaveLength(1);

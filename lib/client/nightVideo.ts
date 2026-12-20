@@ -15,6 +15,8 @@ export function sceneForFile(scene: NightScene, hideNames: boolean): NightScene 
 export function fallbackStory(scene: NightScene, _story: GameStory | null | undefined, hideNames: boolean): GameStory {
   const line = (caption: string) => captionFor(scene, caption, hideNames) + ".";
   const saved = new Set(scene.beats.flatMap(b => b.effects.filter(e => e.outcome === "saved").map(e => e.id)));
+  // A guard can stop one attack while another still kills the same player.
+  for (const death of scene.dawn) saved.delete(death.id);
   // The story renderer drops a whole chapter if it overflows. On a busy
   // night, group the names rather than spending two lines per death.
   const compact = scene.dawn.length * 2 + saved.size > 14;
