@@ -500,6 +500,7 @@ function Rate() {
 function Ended() {
   const rivalry = endRivalry(A.s, playedHistory());
   const s = A.s; const r = s.result!; const st = E.stats(s); const wins = new Set(r.winners.map(w => w.id));
+  const story = E.story(s);
   const fate = (pid: string, alive: boolean) => { if (alive) return "survived"; const d = s.deaths.slice().reverse().find(x => x.id === pid); return d ? `died ${d.ph}, ${d.cause}` : "died"; };
   return (<>
     <section style={{ margin: "4vh 0 28px" }}>
@@ -508,9 +509,9 @@ function Ended() {
     </section>
     {rivalry && <p className="note"><Icon name="users" size="sm" /><span>{rivalry}</span></p>}
     <Rate />
-    {(() => { const st = E.story(s); return st ? <StoryShare story={st} onToast={toast} /> : null; })()}
+    {story && <StoryShare story={story} onToast={toast} />}
     <ReplaySteps steps={E.replay(s)}>
-      <SceneNight s={s} />
+      <SceneNight s={s} story={story} />
       {Online.room && (() => { const tv = replayTvOf(s); return <ReplayTvRemote playing={tv.playing} done={tv.done} onPlay={act.replayTvPlay} onStep={act.replayTvStep} onSkip={act.replayTvSkip} />; })()}
     </ReplaySteps>
     <div className="stack" style={{ marginTop: 18 }}>

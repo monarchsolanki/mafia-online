@@ -515,7 +515,7 @@ function Ended({ r }: { r: any }) {
       </section>
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
-      <WatchNight scene={r.scene} />
+      <WatchNight scene={r.scene} story={r.story} />
       {r.replay?.length ? <ReplaySteps steps={r.replay} short={!!r.replayShort} /> : r.replayShort ? (
         <section className="section"><h2 className="title">What really happened</h2>
           <p className="small muted" style={{ marginTop: 6 }}>This game was too long to send to phones. The Game Master’s phone has every night and day.</p></section>) : null}
