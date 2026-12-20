@@ -1,4 +1,4 @@
-// The online-room API: /api/room?action=... (create, sync, status, seats, claim, view, vote, resetSeat, close, config, diagnose).
+// The online-room API: /api/room?action=... (create, sync, status, seats, claim, view, vote, resetSeat, close, config, diagnose, guess, closeGuesses, openGuesses …).
 import { getStore, diagnose } from "@/lib/server/store";
 import { handleRoom } from "@/lib/server/rooms";
 import { handle, json, readJson } from "@/lib/server/http";

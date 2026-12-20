@@ -74,6 +74,7 @@ export function publicView(s: Game): any {
     winners: s.result.winners.map(w => ({ name: E.pname(s, w.id), why: w.why })),
     roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), awards: E.awards(s), matrix: voteMatrix(s, true),
     replay: E.replay(s), replayTv: replayTvOf(s), scene: (n => (n ? E.nightScene(s, n) : null))(sceneNightOf(s)) };
+  pv.game = s.id; // a rematch gets a new id, so nothing a phone kept from the last game matches
   // A long game's results can outgrow the room's limit: trim the copy that phones and the TV get, and say so there.
   // The host's own end screen reads the game directly, so it keeps every detail.
   return fitPublicView(pv);
@@ -163,10 +164,38 @@ export function playerView(s: Game, p: Player): any {
   if (s.phase === "day") v.today = { mute: p.fx.blackmailed === s.day, noVote: E.isSilenced(s, p), why: p.fx.silenced === s.day ? "silenced" : E.isSilenced(s, p) ? "accused" : "" };
   const night = phoneNight(s, p); if (night) v.night = night;
   const chat = phoneChat(s, p); if (chat) v.chat = chat;
+  v.game = s.id;
   return v;
 }
-function onlinePayload(s: Game) {
-  const views: Record<string, any> = {}; for (const p of s.players) views[p.id] = playerView(s, p);
+/* ---------- the afterlife: a player who is out guesses who the Mafia are and who wins ---------- */
+/** How many of a player's deaths the phones have been told about: a death held back at dawn doesn't count yet.
+ *  The room keys a player's guesses (and their will) by it, so a late save from one life never lands in the next. */
+export function announcedLife(s: Game, id: string): number {
+  const held = (d: { ph?: string }) => s.phase === "dawn" && (d.ph === "N" + s.night || d.ph === "D" + s.night); // as hiddenAtDawn
+  return s.deaths.filter(d => d.id === id && !held(d)).length;
+}
+/** What this seat may guess, or null. Only once the death has been announced; the choices are the players every phone
+ *  sees alive. After the end it carries the seat's own score, and no other seat's. */
+export function afterlifeView(s: Game, p: Player): any {
+  if (s.config.afterlife === false || s.phase === "setup" || p.alive) return null;
+  const hide = hiddenAtDawn(s);
+  if (hide.has(p.id)) return null;
+  const life = announcedLife(s, p.id); if (life < 1) return null;
+  const mafia = !E.knewMafia(s, p.id);
+  if (s.phase === "ended") {
+    const own = s.afterlife && s.afterlife.scores && s.afterlife.scores[p.id];
+    return { game: s.id, life, open: false, mafia, choices: [], score: own ? own.score : null };
+  }
+  const choices = s.players.filter(q => q.id !== p.id && (q.alive || hide.has(q.id))).map(q => ({ id: q.id, name: q.name }));
+  return { game: s.id, life, open: true, mafia, choices };
+}
+/** Everything one sync sends. `features` says which newer tables the room has (its `config` answer). */
+export function onlinePayload(s: Game, features: { afterlife?: boolean } = {}) {
+  const views: Record<string, any> = {};
+  for (const p of s.players) {
+    views[p.id] = playerView(s, p);
+    const a = features.afterlife ? afterlifeView(s, p) : null; if (a) views[p.id].afterlife = a;
+  }
   return { seats: s.players.map(p => ({ id: p.id, name: p.name })), views, publicView: publicView(s) };
 }
 // One key per ballot: each round of a vote, and each trial of the day, so a phone never carries an old ballot into a new one.
@@ -176,7 +205,9 @@ export const voteKey = (s: Game) => (s.phase === "day" && s.dayState && s.daySta
 /* ---------- connection ---------- */
 export interface Diag { ok: boolean; storage?: string; steps: { name: string; ok: boolean; detail: string; fix: string }[] }
 export const Online = {
-  avail: false as boolean | "unconfigured", cfg: null as any, room: null as { code: string; hostSecret: string } | null,
+  avail: false as boolean | "unconfigured", cfg: null as any,
+  // `closed`: the game whose afterlife guesses this room may have closed, kept with the room so a reload doesn't lose it
+  room: null as { code: string; hostSecret: string; closed?: string | null } | null,
   status: { seats: [] as { id: string; name: string; claimed: boolean; seen: boolean }[], votes: [] as any[], night: [] as any[], chat: [] as any[] },
   readChat: false,
   sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null,
@@ -236,11 +267,46 @@ export const Online = {
   },
   disconnect() { if (this.pollT) clearInterval(this.pollT); if (this.ch && this.sb) { try { this.sb.removeChannel(this.ch); } catch { /* gone */ } } this.ch = null; },
   schedule() { if (!this.room) return; if (this.pushT) clearTimeout(this.pushT); this.pushT = setTimeout(() => this.push(), 250); },
+  features(): { afterlife: boolean } { const f = this.cfg && this.cfg.features; return { afterlife: !!(f && f.afterlife) }; },
+  settling: Promise.resolve() as Promise<void>,
+  /** Before an ended game reaches any phone or the TV, close the afterlife's guesses and score them; if the end is undone,
+   *  open them again. One at a time, each for the game as it is when its turn comes. */
+  settleGuesses(): Promise<void> {
+    const run = this.settling.catch(() => {}).then(() => this.settleOnce());
+    this.settling = run; return run;
+  },
+  async settleOnce() {
+    for (let i = 0; i < 3; i++) {
+      const s = A.s, room = this.room; if (!room || !this.features().afterlife) return;
+      const scored = s.phase === "ended" && !!s.result && !s.result.forced && s.config.afterlife !== false;
+      const auth = { code: room.code, hostSecret: room.hostSecret, game: s.id };
+      if (scored && (room.closed !== s.id || !s.afterlife)) {
+        // noted before asking, and kept through a reload: if the answer is lost, an undo still knows to open them again
+        room.closed = s.id; LS.set(OKEY, room);
+        const j = await this.api("closeGuesses", auth);
+        // set directly, not through cmd: undo never holds the guesses, and the game keeps only the scores
+        if (A.s === s) { s.afterlife = { scores: j.missing ? {} : E.afterlifeScores(s, j.guesses || []) }; save(); emit(); }
+      } else if (!scored && room.closed === s.id) {
+        await this.api("openGuesses", auth);
+        if (this.room) { this.room.closed = null; LS.set(OKEY, this.room); }
+        if (A.s === s && s.afterlife) { delete s.afterlife; save(); emit(); }
+      }
+      if (A.s === s) return; // the game changed meanwhile (an undo): settle it as it is now
+    }
+  },
+  retryT: null as ReturnType<typeof setTimeout> | null,
   async push(force?: boolean) {
     if (!this.room) return;
     try {
+      try { await this.settleGuesses(); }
+      catch (e: any) { // nothing goes out until the guesses are closed: try again shortly, as the host may be idle on the end screen
+        if (this.retryT) clearTimeout(this.retryT);
+        if (e.status !== 404 && e.status !== 403) this.retryT = setTimeout(() => { this.retryT = null; this.push(); }, 4000);
+        throw e;
+      }
+      if (!this.room) return;
       // built inside the try: if the results can't be sent, the host sees why instead of the phones going quiet
-      const payload = onlinePayload(A.s); const sig = JSON.stringify(payload);
+      const payload = onlinePayload(A.s, this.features()); const sig = JSON.stringify(payload);
       if (!force && sig === this.lastSent) return;
       await this.api("sync", Object.assign({ code: this.room.code, hostSecret: this.room.hostSecret, version: Date.now() }, payload));
       this.lastSent = sig; if (this.err) { this.err = ""; emit(); }
