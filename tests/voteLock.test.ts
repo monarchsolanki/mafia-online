@@ -347,6 +347,19 @@ describe("after a reload with the result locked in", () => {
     expect(P("Dev").alive).toBe(false);
     expect(P("Asha").alive).toBe(true);
   });
+  test("carrying on shows the same reveal again, so the TV and the phones don't count the ballots twice", async () => {
+    const r = await connect();
+    await voteDev(r);
+    lockIn();
+    const first = A.s.dayState!.reveal!.key;
+    const later = () => new Promise(ok => setTimeout(ok, 3)); // the reveal key carries the time
+    await later(); reload(); act.resumeVote();
+    expect((A.ui.overlay as any).type).toBe("votes");
+    expect(A.s.dayState!.reveal!.key).toBe(first);
+    expect(publicView(A.s).voteReveal.key).toBe(first);
+    await later(); act.cancelLock(); lockIn(); // a new lock is a new count
+    expect(A.s.dayState!.reveal!.key).not.toBe(first);
+  });
   test("a reload during the last words picks them up where they were", async () => {
     const r = await connect();
     await voteDev(r);
