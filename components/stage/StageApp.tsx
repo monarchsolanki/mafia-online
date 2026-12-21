@@ -16,10 +16,11 @@ import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 import { TvReplay } from "./TvReplay";
 import { TvWills, tvWills } from "./TvWills";
-import type { ShownWill } from "@/lib/engine/engine";
+import type { RevealedBallot, ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
-import { TvSeats } from "./TvSeats";
+import { TvSeats, tvSeatsOf } from "./TvSeats";
+import { voteLines } from "@/lib/client/seats";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -270,8 +271,7 @@ function Side({ pv, seats, photos }: { pv: any; seats: any[]; photos: Photos }) 
     <aside className="tv-side">
       <div className="tv-panel">
         <div className="spread"><h2 className="tv-label">Players</h2><span className="tv-dim">{pv.phase === "setup" || !pv.players ? `${ps.filter(p => p.joined).length} joined` : `${alive.length} alive · ${dead.length} out`}</span></div>
-        {ps.length > 1 ? <TvSeats label="Players round the table" seats={ps.map(p => ({ id: p.id, name: p.name, role: p.role || null, out: !p.alive,
-          lit: !!(pv.vote && pv.vote.trial && pv.vote.trial.id === p.id), waiting: (pv.phase === "setup" || !pv.players) && !p.joined }))} /> : <div className="tv-chips">
+        {ps.length > 1 ? <TvSeats label="Players round the table" seats={tvSeatsOf(pv, ps)} /> : <div className="tv-chips">
           {alive.map(p => <span key={p.id} className="chip">{pv.phase === "setup" && <span className="dot" style={{ ["--c" as string]: p.joined ? "var(--team-town)" : "color-mix(in oklab, var(--ink) 25%, transparent)" }} />}{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
           {dead.map(p => <span key={p.id} className="chip muted" style={{ textDecoration: "line-through" }}>{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
         </div>}
@@ -326,8 +326,11 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
       T.seen.add(revealKey);
       cue(current); emit();
     };
+    // The seats only ever draw the ballots the reveal has shown, from the public list of players.
+    const table = pv.players && pv.players.length > 1 ? (shown: RevealedBallot[]) =>
+      <TvSeats label="Votes round the table" seats={tvSeatsOf(pv, pv.players)} lines={voteLines(pv.players, shown)} tall={0.55} big /> : undefined;
     return <TvCanvas fit={fit} className="tv tv-drama"><VoteReveal key={revealKey} autoAdvance
-      ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={done} /></TvCanvas>;
+      ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={done} renderSeats={table} /></TvCanvas>;
   }
   const ended = pv.phase === "ended" && pv.result; // the final reveal takes the whole width
   const wills = T.wills;
