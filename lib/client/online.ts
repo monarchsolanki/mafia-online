@@ -207,7 +207,11 @@ export function onlinePayload(s: Game, features: { afterlife?: boolean; wills?: 
 }
 // One key per ballot: each round of a vote, and each trial of the day, so a phone never carries an old ballot into a new one.
 // A ballot opened again the same day gets a new key, so a vote from the cancelled one never counts.
-const ballotKey = (s: Game) => `D${s.day}R${s.dayState!.round}${s.dayState!.trial ? "T" + (s.dayState!.trials || 1) : ""}${(s.dayState!.ballot || 1) > 1 ? "B" + s.dayState!.ballot : ""}`;
+// Each ballot opened today has its own number, and the key names the game too, so a rematch in the same room never picks
+// up the last game's votes. A game saved mid-vote by an older version has no number and keeps the key it had.
+const gameTag = (s: Game) => String(s.id || "").replace(/[^A-Za-z0-9]/g, "").slice(-12);
+const ballotKey = (s: Game) => { const ds = s.dayState!;
+  return `D${s.day}R${ds.round}${ds.trial ? "T" + (ds.trials || 1) : ""}${ds.ballot ? `B${ds.ballot}-${gameTag(s)}` : ""}`; };
 export const voteKey = (s: Game) => (s.phase === "day" && s.dayState && s.dayState.open && !s.dayState.locked ? ballotKey(s) : "");
 
 /* ---------- connection ---------- */
@@ -443,7 +447,8 @@ export function applyRemoteNight(rows: any[], key: string): boolean {
 }
 
 function applyRemoteVotes(votes: any[], key: string): boolean {
-  const s = A.s; const ds = s.dayState; if (!key || !ds || !ds.open || ds.locked || !votes) return false;
+  // `key` is the ballot the poll asked about. If another ballot opened while the reply was on its way, it isn't for this one.
+  const s = A.s; const ds = s.dayState; if (!key || key !== voteKey(s) || !ds || !ds.open || ds.locked || !votes) return false;
   let changed = false;
   for (const v of votes) {
     if (v.key && v.key !== key) continue;

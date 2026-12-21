@@ -505,58 +505,97 @@ export function finishLastWords() {
   const ov = A.ui.overlay; if (A.s.dayState) delete A.s.dayState.lastWords; save();
   A.ui.overlay = null; emit(); if (ov && ov.then) ov.then();
 }
-export function cancelLastWords() { if (A.s.dayState) delete A.s.dayState.lastWords; E.unlockVote(A.s); save(); A.ui.overlay = null; toast("Execution cancelled"); emit(); }
+export function cancelLastWords() {
+  const ds = A.s.dayState; if (ds) { delete ds.lastWords; if (ds.locked) delete ds.reveal; } // the vote resumes, so its old result goes too
+  E.unlockVote(A.s); save(); A.ui.overlay = null; toast("Execution cancelled"); emit();
+}
+/** Undoes "Lock in the result" without carrying it out: the same ballot opens again and the votes can change. */
+export function cancelLock() {
+  const ds = A.s.dayState; if (!ds || !ds.locked) return;
+  delete ds.lastWords; delete ds.reveal; E.unlockVote(A.s); save(); A.ui.overlay = null; toast("The votes can change again."); emit();
+}
+/** While a result is locked in, nothing else may settle the day: it is carried out, or the lock is cancelled first. */
+function lockedIn(): boolean {
+  const ds = A.s.dayState; if (!ds || !ds.locked) return false;
+  toast("The result is locked in. Carry it out, or cancel the lock first."); return true;
+}
 /** Shows the locked ballots one by one (and sends them to the phones), then carries on. */
 /** What a ballot reads as: a player, no execution, or a trial verdict. */
 export const voteName = (s: Game, id: string) => (id === "skip" ? "No execution" : id === "guilty" ? "Guilty" : id === "innocent" ? "Innocent" : E.pname(s, id));
-function revealVotes(then: () => void, choice?: string) {
-  const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
-  const t = E.tally(s); const r = t.result; const nm = (id: string) => voteName(s, id); const acc = ds.trial ? ds.trial.accused : null;
-  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
-  const outcome = acc
+/** The result of the open ballot as the reveal announces it. `choice` is the Game Master's tie-break. */
+export function voteOutcome(s: Game, choice?: string | null): string {
+  const ds = s.dayState!; const r = E.tally(s).result; const nm = (id: string) => voteName(s, id); const acc = ds.trial ? ds.trial.accused : null;
+  return acc
     ? (r.type === "execute" ? `Guilty — ${nm(acc)} is to be executed.` : r.type === "revote" ? `The vote on ${nm(acc)} is tied — vote again.` : r.type === "random" ? `Tied — a coin toss decides ${nm(acc)}'s fate.`
       : r.type === "host" ? (choice === "guilty" ? `Tied — the Game Master finds ${nm(acc)} guilty.` : `Tied — the Game Master sets ${nm(acc)} free.`) : `Innocent — ${nm(acc)} walks free.`)
     : r.type === "execute" ? `${nm(r.target)} is to be executed.` : r.type === "revote" ? `A tie between ${r.tied.map(nm).join(" and ")} — they face a revote.` : r.type === "random" ? `A tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.`
     : r.type === "host" ? (choice && choice !== "skip" ? `A tie — the Game Master chose ${nm(choice)}.` : "A tie — the Game Master chose no execution.") : r.reason || "Nobody is executed.";
+}
+function revealVotes(then: () => void, choice?: string) {
+  const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
+  const nm = (id: string) => voteName(s, id);
+  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
+  const outcome = voteOutcome(s, choice);
   if (!ballots.length) { then(); return; }
   ds.reveal = { key: `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again
   A.ui.overlay = { type: "votes", ballots, outcome, round: ds.round, then }; emit();
 }
 export function finishVotes() { const ov = A.ui.overlay; A.ui.overlay = null; emit(); if (ov && ov.then) ov.then(); }
 export function execPick(id: string) {
+  if (lockedIn()) return;
   const name = E.pname(A.s, id);
   const go = () => { if (cmd(`Day ${A.s.day}: execute ${name}`, s => E.quickExecute(s, id))) { executionScene(id); emit(); } };
   confirmSheet({ title: `Execute ${name}?`, body: "Death abilities trigger immediately. You can undo this.", ok: `Execute ${name}`, danger: true,
     onOk: () => lastWordsThen(id, go) });
 }
-export function voteSkip() { confirmSheet({ title: "Skip execution?", body: "Nobody is executed today.", ok: "Skip", onOk: () => cmd(`Day ${A.s.day}: no vote`, s => E.skipVote(s)) }); }
-export function voteOpen() { const ids = A.s.players.filter(p => p.alive).map(p => p.id); cmd(`Day ${A.s.day}: let phones vote`, s => E.openVote(s, ids)); }
-export function voteClose() { cmd(`Day ${A.s.day}: close phone voting`, s => E.cancelVote(s)); }
+export function voteSkip() { if (lockedIn()) return; confirmSheet({ title: "Skip execution?", body: "Nobody is executed today.", ok: "Skip", onOk: () => cmd(`Day ${A.s.day}: no vote`, s => E.skipVote(s)) }); }
+export function voteOpen() { if (lockedIn()) return; const ids = A.s.players.filter(p => p.alive).map(p => p.id); cmd(`Day ${A.s.day}: let phones vote`, s => E.openVote(s, ids)); }
+export function voteClose() { if (lockedIn()) return; cmd(`Day ${A.s.day}: close phone voting`, s => E.cancelVote(s)); }
 export function voteManual(pid: string, v: string) { const s = A.s; const ds = s.dayState; const p = E.getP(s, pid); if (!ds || !ds.open || ds.locked || !p || !E.canVote(s, p)) return; if (v) ds.votes[p.id] = v; else delete ds.votes[p.id]; save(); Sound.tick(); emit(); }
 /** The ballots as the Game Master saw them, so a vote that changes before they confirm isn't locked in unseen. */
 const ballotsSeen = (votes: Record<string, string>) => JSON.stringify(Object.keys(votes).sort().map(k => [k, votes[k]]));
 /** Reveal the ballots, give the condemned their last words, then lock the vote in. `choice` is the Game Master's tie-break. */
 function settleVote(choice?: string, seen?: string) {
-  const s = A.s; const ds = s.dayState; if (!ds) return;
-  if (seen !== undefined && seen !== ballotsSeen(ds.votes)) { toast("A vote just changed. Check the result, then lock it in again."); emit(); return; }
-  const r = E.tally(s).result; const acc = ds.trial ? ds.trial.accused : null;
-  const dies = r.type === "execute" ? r.target : r.type === "host" ? (acc ? (choice === "guilty" ? acc : null) : choice && choice !== "skip" ? choice : null) : null;
-  // The ballots are locked from here until the result is carried out, so the reveal and the execution agree.
-  E.lockVote(s); save();
-  const exec = () => { E.unlockVote(A.s); if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2, choice))) { const d = A.s.dayState; if (d && d.done && d.result && d.result.type === "execute") executionScene(d.result.target); emit(); } };
+  const s = A.s; const ds = s.dayState; if (!ds || !ds.open) return;
+  if (ds.locked) choice = ds.lockChoice ?? undefined; // carrying on after a reload: the result already announced, tie-break and all
+  else {
+    if (seen !== undefined && seen !== ballotsSeen(ds.votes)) { toast("A vote just changed. Check the result, then lock it in again."); emit(); return; }
+    // The ballots are locked from here until the result is carried out, so the reveal and the execution agree.
+    E.lockVote(s, choice ?? null); save();
+  }
+  const dies = condemned(s, choice); const exec = carryOut(choice);
   revealVotes(() => (dies ? lastWordsThen(dies, exec) : exec()), choice);
+}
+/** Who the locked-in result executes, if anyone. */
+function condemned(s: Game, choice?: string): string | null {
+  const ds = s.dayState!; const r = E.tally(s).result; const acc = ds.trial ? ds.trial.accused : null;
+  return r.type === "execute" ? r.target : r.type === "host" ? (acc ? (choice === "guilty" ? acc : null) : choice && choice !== "skip" ? choice : null) : null;
+}
+/** Carries out the locked-in result. It unlocks first, so undoing it returns to an open ballot that can still change. */
+const carryOut = (choice?: string) => () => {
+  E.unlockVote(A.s);
+  if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2, choice))) { const d = A.s.dayState; if (d && d.done && d.result && d.result.type === "execute") executionScene(d.result.target); emit(); }
+};
+/** After a reload with a result locked in: pick up the last words where they were, or show the result again. */
+export function resumeVote() {
+  const s = A.s; const ds = s.dayState; if (!ds || !ds.open || !ds.locked) return;
+  const choice = ds.lockChoice ?? undefined; const lw = ds.lastWords;
+  if (lw && lw.target === condemned(s, choice)) { A.ui.overlay = { type: "lastwords", target: lw.target, endsAt: lw.endsAt, total: lw.total, then: carryOut(choice) }; emit(); return; }
+  settleVote(choice);
 }
 /** The Game Master breaks a tie (house rule): pick one of the tied, no execution, or a verdict. */
 export function tieBreak(choice: string) { const seen = A.ui.sheet && (A.ui.sheet as any).seen; A.ui.sheet = null; emit(); settleVote(choice, seen); }
-export function trialOpen(id: string) { cmd(`Day ${A.s.day}: ${E.pname(A.s, id)} on trial`, s => E.openTrial(s, id)); }
+export function trialOpen(id: string) { if (lockedIn()) return; cmd(`Day ${A.s.day}: ${E.pname(A.s, id)} on trial`, s => E.openTrial(s, id)); }
 /** A show-of-hands verdict, for tables without phones. */
 export function trialVerdict(v: "guilty" | "innocent") {
+  if (lockedIn()) return;
   const s = A.s; const acc = s.dayState && s.dayState.trial && s.dayState.trial.accused; if (!acc) return; const name = E.pname(s, acc);
   if (v === "innocent") { cmd(`Day ${s.day}: ${name} found innocent`, s2 => E.verdict(s2, "innocent")); return; }
   confirmSheet({ title: `Guilty — execute ${name}?`, body: "Death abilities trigger immediately. You can undo this.", ok: `Execute ${name}`, danger: true,
     onOk: () => lastWordsThen(acc, () => { if (cmd(`Day ${A.s.day}: ${name} found guilty`, s2 => E.verdict(s2, "guilty"))) { executionScene(acc); emit(); } }) });
 }
 export function voteConfirm() {
+  if (A.s.dayState && A.s.dayState.locked) { resumeVote(); return; }
   const s = A.s; const t = E.tally(s); const r = t.result; const nm = (id: string) => id === "skip" ? "no execution" : voteName(s, id);
   const ds = s.dayState!; const acc = ds.trial ? ds.trial.accused : null; const seen = ballotsSeen(ds.votes); const go = () => settleVote(undefined, seen);
   if (r.type === "host") { openSheet("tiebreak", { seen }); return; }
