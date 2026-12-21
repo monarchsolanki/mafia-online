@@ -99,7 +99,9 @@ export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
 export interface DayState { nominees: string[]; votes: Record<string, string>; open: boolean; round: number; done: boolean; result: any; startedAt: number;
   reveal?: { key: string; round: number; ballots: { from: string; to: string; w?: number }[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
-  trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number }
+  trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number;
+  /** Set while the Game Master's phone reveals a locked-in result: no vote may change. */ locked?: boolean;
+  /** Counts the ballots opened today, so each one has its own key. */ ballot?: number }
 
 export interface Game {
   v: 1;
@@ -314,6 +316,8 @@ declare const Engine: {
   pendingWills(s: Game): WillKey[];
   decideWill(s: Game, key: WillKey, body: string | null): boolean;
   shownWills(s: Game): ShownWill[];
+  lockVote(s: Game): Game;
+  unlockVote(s: Game): Game;
   readonly WILL_LIMIT: number;
 };
 export default Engine;

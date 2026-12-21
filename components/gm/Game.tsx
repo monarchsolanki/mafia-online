@@ -427,6 +427,7 @@ function Execution() {
     <section>
       <div className="spread"><h2 className="title">{acc ? `${nm(acc)} is on trial` : "Phones are voting"}{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
       {ds.ballotEndsAt ? <BallotClock endsAt={ds.ballotEndsAt} /> : null}
+      {ds.locked && <p className="note" style={{ marginTop: 12 }}><Icon name="gavel" size="sm" /><span>This result is locked in, so votes can’t change. Tap “{acc ? "Lock in the verdict" : "Lock in the result"}” to show it again.</span></p>}
       <MayorNote /><GhostNote />
       <div className="stack" style={{ marginTop: 16, gap: 10 }}>
         {(shown.length ? shown : opts.slice(0, 3)).map(o => (

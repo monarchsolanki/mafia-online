@@ -505,7 +505,7 @@ export function finishLastWords() {
   const ov = A.ui.overlay; if (A.s.dayState) delete A.s.dayState.lastWords; save();
   A.ui.overlay = null; emit(); if (ov && ov.then) ov.then();
 }
-export function cancelLastWords() { if (A.s.dayState) delete A.s.dayState.lastWords; save(); A.ui.overlay = null; toast("Execution cancelled"); emit(); }
+export function cancelLastWords() { if (A.s.dayState) delete A.s.dayState.lastWords; E.unlockVote(A.s); save(); A.ui.overlay = null; toast("Execution cancelled"); emit(); }
 /** Shows the locked ballots one by one (and sends them to the phones), then carries on. */
 /** What a ballot reads as: a player, no execution, or a trial verdict. */
 export const voteName = (s: Game, id: string) => (id === "skip" ? "No execution" : id === "guilty" ? "Guilty" : id === "innocent" ? "Innocent" : E.pname(s, id));
@@ -532,16 +532,22 @@ export function execPick(id: string) {
 export function voteSkip() { confirmSheet({ title: "Skip execution?", body: "Nobody is executed today.", ok: "Skip", onOk: () => cmd(`Day ${A.s.day}: no vote`, s => E.skipVote(s)) }); }
 export function voteOpen() { const ids = A.s.players.filter(p => p.alive).map(p => p.id); cmd(`Day ${A.s.day}: let phones vote`, s => E.openVote(s, ids)); }
 export function voteClose() { cmd(`Day ${A.s.day}: close phone voting`, s => E.cancelVote(s)); }
-export function voteManual(pid: string, v: string) { const s = A.s; const ds = s.dayState; const p = E.getP(s, pid); if (!ds || !ds.open || !p || !E.canVote(s, p)) return; if (v) ds.votes[p.id] = v; else delete ds.votes[p.id]; save(); Sound.tick(); emit(); }
+export function voteManual(pid: string, v: string) { const s = A.s; const ds = s.dayState; const p = E.getP(s, pid); if (!ds || !ds.open || ds.locked || !p || !E.canVote(s, p)) return; if (v) ds.votes[p.id] = v; else delete ds.votes[p.id]; save(); Sound.tick(); emit(); }
+/** The ballots as the Game Master saw them, so a vote that changes before they confirm isn't locked in unseen. */
+const ballotsSeen = (votes: Record<string, string>) => JSON.stringify(Object.keys(votes).sort().map(k => [k, votes[k]]));
 /** Reveal the ballots, give the condemned their last words, then lock the vote in. `choice` is the Game Master's tie-break. */
-function settleVote(choice?: string) {
-  const s = A.s; const ds = s.dayState; if (!ds) return; const r = E.tally(s).result; const acc = ds.trial ? ds.trial.accused : null;
+function settleVote(choice?: string, seen?: string) {
+  const s = A.s; const ds = s.dayState; if (!ds) return;
+  if (seen !== undefined && seen !== ballotsSeen(ds.votes)) { toast("A vote just changed. Check the result, then lock it in again."); emit(); return; }
+  const r = E.tally(s).result; const acc = ds.trial ? ds.trial.accused : null;
   const dies = r.type === "execute" ? r.target : r.type === "host" ? (acc ? (choice === "guilty" ? acc : null) : choice && choice !== "skip" ? choice : null) : null;
-  const exec = () => { if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2, choice))) { const d = A.s.dayState; if (d && d.done && d.result && d.result.type === "execute") executionScene(d.result.target); emit(); } };
+  // The ballots are locked from here until the result is carried out, so the reveal and the execution agree.
+  E.lockVote(s); save();
+  const exec = () => { E.unlockVote(A.s); if (cmd(`Day ${A.s.day} vote`, s2 => E.confirmVote(s2, choice))) { const d = A.s.dayState; if (d && d.done && d.result && d.result.type === "execute") executionScene(d.result.target); emit(); } };
   revealVotes(() => (dies ? lastWordsThen(dies, exec) : exec()), choice);
 }
 /** The Game Master breaks a tie (house rule): pick one of the tied, no execution, or a verdict. */
-export function tieBreak(choice: string) { A.ui.sheet = null; emit(); settleVote(choice); }
+export function tieBreak(choice: string) { const seen = A.ui.sheet && (A.ui.sheet as any).seen; A.ui.sheet = null; emit(); settleVote(choice, seen); }
 export function trialOpen(id: string) { cmd(`Day ${A.s.day}: ${E.pname(A.s, id)} on trial`, s => E.openTrial(s, id)); }
 /** A show-of-hands verdict, for tables without phones. */
 export function trialVerdict(v: "guilty" | "innocent") {
@@ -552,8 +558,8 @@ export function trialVerdict(v: "guilty" | "innocent") {
 }
 export function voteConfirm() {
   const s = A.s; const t = E.tally(s); const r = t.result; const nm = (id: string) => id === "skip" ? "no execution" : voteName(s, id);
-  const ds = s.dayState!; const acc = ds.trial ? ds.trial.accused : null; const go = () => settleVote();
-  if (r.type === "host") { openSheet("tiebreak"); return; }
+  const ds = s.dayState!; const acc = ds.trial ? ds.trial.accused : null; const seen = ballotsSeen(ds.votes); const go = () => settleVote(undefined, seen);
+  if (r.type === "host") { openSheet("tiebreak", { seen }); return; }
   if (acc) {
     if (r.type === "execute") confirmSheet({ title: `Guilty — execute ${nm(acc)}?`, body: `${t.totals.guilty} guilty, ${t.totals.innocent} innocent. Death abilities trigger immediately. You can undo this.`, ok: `Execute ${nm(acc)}`, danger: true, onOk: go });
     else if (r.type === "revote") confirmSheet({ title: "Tied — vote again?", body: `The vote on ${nm(acc)} is tied. Ballots are cleared for another round.`, ok: "Vote again", onOk: go });
