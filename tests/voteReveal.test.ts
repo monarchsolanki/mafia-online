@@ -4,11 +4,11 @@ import { expect, test, vi } from "vitest";
 import { revealedTally, revealStep, tvRevealKey } from "@/lib/client/voteReveal";
 import { VoteReveal } from "@/components/fx/VoteDrama";
 import { A } from "@/lib/client/store";
-import { voteConfirm, voteManual, voteOpen, trialOpen } from "@/lib/client/actions";
+import { finishVotes, voteConfirm, voteManual, voteOpen, trialOpen } from "@/lib/client/actions";
 import { publicView } from "@/lib/client/online";
 import E from "@/lib/engine/engine";
 
-function ballot(trial = false) {
+function ballot(trial = false, acquit = false) {
   const s = A.s = E.newGame();
   for (const name of ["Asha", "Dev", "No execution", "Riya", "Omar", "Bela"])
     E.setRole(s, E.addPlayer(s, name), name === "Omar" ? "mafia" : "villager");
@@ -16,7 +16,7 @@ function ballot(trial = false) {
   s.config.allowSkip = true;
   const [a, b, c, d] = s.players.map(p => p.id);
   if (trial) trialOpen(c); else voteOpen();
-  voteManual(a, trial ? "guilty" : c);
+  voteManual(a, trial ? (acquit ? "innocent" : "guilty") : c);
   voteManual(b, trial ? "innocent" : "skip");
   voteManual(d, trial ? "guilty" : c);
   voteConfirm();
@@ -94,4 +94,16 @@ test("reduced motion skips counting and the pause and gives the seat hook the vi
     expect(html).not.toContain("Show all");
     expect(draw).toHaveBeenCalledWith(reveal.ballots, "result");
   } finally { vi.unstubAllGlobals(); }
+});
+
+test("after an acquittal the next trial or direct execution cannot replay that verdict", () => {
+  const { c, d } = ballot(true, true);
+  finishVotes();
+  const s = A.s;
+  expect(s.dayState!.lastVerdict?.accused).toBe(c);
+  const direct = E.clone(s);
+  E.quickExecute(direct, d);
+  expect(publicView(direct).voteReveal).toBeUndefined();
+  E.openTrial(s, d);
+  expect(publicView(s).voteReveal).toBeUndefined();
 });
