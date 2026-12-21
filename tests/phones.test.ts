@@ -71,9 +71,10 @@ describe("from the phone to the resolved night", () => {
     A.s = s; A.hist = [];
     const store = memoryStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    let version = 0;
     const sync = () => {
       const views: Record<string, any> = {}; for (const p of s.players) views[p.id] = playerView(A.s, p);
-      return call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: A.s.players.map((p: any) => ({ id: p.id, name: p.name })), views, publicView: publicView(A.s) });
+      return call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: A.s.players.map((p: any) => ({ id: p.id, name: p.name })), views, publicView: publicView(A.s) });
     };
     const { code, hostSecret } = await call("POST", { action: "create" });
     await sync();

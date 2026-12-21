@@ -214,7 +214,7 @@ export interface Diag { ok: boolean; storage?: string; steps: { name: string; ok
 export const Online = {
   avail: false as boolean | "unconfigured", cfg: null as any,
   // `closed`: the game whose afterlife guesses this room may have closed, kept with the room so a reload doesn't lose it
-  room: null as { code: string; hostSecret: string; closed?: string | null } | null,
+  room: null as { code: string; hostSecret: string; closed?: string | null; version?: number } | null,
   status: { seats: [] as { id: string; name: string; claimed: boolean; seen: boolean }[], votes: [] as any[], night: [] as any[], chat: [] as any[] },
   readChat: false,
   sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null,
@@ -358,7 +358,11 @@ export const Online = {
       if (force || sig !== this.lastSent) {
         // The room may accept a push even if its acknowledgement gets lost.
         this.lastSent = "";
-        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: Date.now(), ...payload });
+        // Reserve the version before dispatch. A timeout or reload can leave the previous write in flight.
+        // Keep it with the room so undo, rematch and a clock adjustment never reuse a version.
+        room.version = Math.max(Date.now(), (room.version || 0) + 1);
+        LS.set(OKEY, room);
+        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: room.version, ...payload });
         if (this.room !== room) return;
         this.lastSent = sig;
         if (this.ch) Promise.resolve(this.ch.send({ type: "broadcast", event: "update", payload: {} })).catch(() => {});

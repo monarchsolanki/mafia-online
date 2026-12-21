@@ -108,6 +108,28 @@ grant usage on schema public to service_role;
 grant all on public.rooms, public.seats, public.votes, public.night_actions, public.chat_messages, public.hosts, public.host_sessions, public.host_items to service_role;
 grant usage, select on all sequences in schema public to service_role;
 
+-- One host announcement is one transaction. The update takes the room lock and checks the version
+-- again after any concurrent writer commits. A delayed request cannot touch even one seat.
+create or replace function public.room_sync(p_room text, p_host text, p_version bigint, p_seats jsonb, p_public jsonb)
+returns boolean language plpgsql set search_path = '' as $$
+begin
+  update public.rooms set version = p_version, public_view = p_public, updated_at = clock_timestamp()
+    where code = p_room and host_hash = p_host and version < p_version;
+  if not found then return false; end if;
+
+  insert into public.seats (room_code, seat_id, ord, name, view)
+    select p_room, s.seat_id, s.ord, s.name, s.view
+    from jsonb_to_recordset(p_seats) as s(seat_id text, ord int, name text, view jsonb)
+  on conflict (room_code, seat_id) do update
+    set ord = excluded.ord, name = excluded.name, view = excluded.view;
+
+  delete from public.seats s where s.room_code = p_room
+    and not exists (select 1 from jsonb_array_elements(p_seats) item where item->>'seat_id' = s.seat_id);
+  return true;
+end $$;
+revoke all on function public.room_sync(text, text, bigint, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.room_sync(text, text, bigint, jsonb, jsonb) to service_role;
+
 -- The afterlife -----------------------------------------------------------------------------------
 -- Players who are out guess who the Mafia are and who wins, on their phones. One row per game, seat and life: a player
 -- brought back and killed again guesses afresh. Seat '*' is the game's closing row: once it exists the room takes no more
