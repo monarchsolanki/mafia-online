@@ -58,7 +58,8 @@ export function SeatTable({ seats, label, picked, onTap, onDrop }: {
 
   return (
     <div ref={box} className="seats" style={{ height: height || 240 }} role="group" aria-label={label}>
-      {lay && <div className="seats-table" aria-hidden="true" style={{ inset: `${chipH + 6}px ${wPx + 6}px` }} />}
+      {/* the table runs through the seats' centres, so each name sits on its edge like a chair */}
+      {lay && <div className="seats-table" aria-hidden="true" style={{ inset: `${chipH / 2}px ${wPx / 2}px` }} />}
       {lay && seats.map((p, i) => {
         const at = lay.pts[i]; const moving = off && off.id === p.id;
         return (

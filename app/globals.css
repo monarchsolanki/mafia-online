@@ -883,7 +883,7 @@ html.rs-locked, html.rs-locked body { overflow: hidden; }
 
 /* ---------- seating map: the names round the table, seat 1 at the top, then clockwise ---------- */
 .seats { position: relative; width: 100%; margin-top: 14px; }
-.seats-table { position: absolute; border-radius: 50%; border: 1.5px dashed color-mix(in oklab, var(--ink-2) 60%, transparent); pointer-events: none; }
+.seats-table { position: absolute; border-radius: 50%; background: color-mix(in oklab, var(--ink) 4%, transparent); border: 1.5px dashed color-mix(in oklab, var(--ink-2) 45%, transparent); pointer-events: none; }
 .seat {
   position: absolute; transform: translate(-50%, -50%); height: 34px; min-width: 44px; max-width: 128px; padding: 0 10px;
   border: 0; border-radius: 999px; background: color-mix(in oklab, var(--ink) 11%, var(--ground)); color: var(--ink);
