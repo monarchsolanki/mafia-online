@@ -139,7 +139,7 @@ export interface Game {
   executions: number;
   initialRoles: { id: string; roleId: string; team: Team; target?: string | null; fake?: string | null; drunk?: boolean }[];
   nightUi?: { night: number; visited: Record<string, string>; phone?: Record<string, { by: string; pass?: boolean; ab?: string; targets?: string[]; waiting?: boolean }> };
-  lastAnnounce?: { n: number; format: string; custom?: string };
+  lastAnnounce?: { n: number; format: string; custom?: string; alive?: number };
   /** How each dawn was read out, by night: "name", "cause", "role", "full" or "custom". */
   dawnFormats?: Record<string, string>;
 }

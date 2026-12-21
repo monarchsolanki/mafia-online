@@ -18,6 +18,7 @@ import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
+import { dawnWords, decided, gameOver, nightFalls, voteOpens } from "@/lib/client/lines";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -46,22 +47,17 @@ export function tvResultHeadline({ faction, factionName }: { faction: string; fa
   return `${factionName} ${verb}.`;
 }
 
-function dawnWords(a: any): string {
-  if (a.custom) return `Day ${a.day}. ${a.custom}`;
-  if (!a.deaths.length) return `Day ${a.day}. Everyone wakes up. Nobody died last night.`;
-  return `Day ${a.day}. ${a.deaths.map((d: any) => `${d.name} ${d.cause ? `was found dead — ${d.cause}` : "did not wake up"}.${d.hidden ? " Their role is hidden." : d.role ? ` They were the ${d.role}.` : ""}`).join(" ")}${a.notes && a.notes.length ? " " + a.notes.join(" ") : ""}`;
-}
 function cue(pv: any) {
   const sig = [pv.phase, pv.night, pv.day, pv.announce ? pv.announce.day : "", pv.vote ? pv.vote.key : "", pv.execution ? pv.execution.key : "", pv.voteResult || "", pv.result ? pv.result.faction : ""].join("|");
   if (sig === T.last) return; const first = !T.last; const prev = T.last.split("|"); T.last = sig;
   if (first) return; // the screen just opened: no fanfare for a state it found
   const say = (t: string) => { if (T.voice) Voice.say(t); };
-  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
-  if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(`Night ${pv.night}. Everyone, close your eyes.`); return; }
-  if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
-  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`The town has decided. ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
+  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${gameOver(pv.game)} ${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
+  if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(nightFalls(pv.game, pv.night)); return; }
+  if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.game, pv.announce)); return; }
+  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`${decided(pv.game, pv.day)} ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
   if (pv.voteResult && prev[6] !== pv.voteResult) { Sound.confirm(); say(pv.voteResult); return; }
-  if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(pv.vote.trial ? `${pv.vote.trial.name} is on trial. Vote on your phones.` : "The vote is open. Vote on your phones."); }
+  if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(voteOpens(pv.game, pv.day, pv.vote.trial ? pv.vote.trial.name : null)); }
 }
 
 async function load() {

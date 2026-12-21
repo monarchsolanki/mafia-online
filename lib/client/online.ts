@@ -2,6 +2,7 @@
 // Online rooms, Game Master side: host a room, push every player's private slice, read phone votes back.
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import E from "@/lib/engine/engine";
+import { announcementOf } from "./script";
 import { voteMatrix } from "./matrix";
 import type { Game, Player, WillKey } from "@/lib/engine/engine";
 import { createWillReader } from "./willReader";
@@ -40,10 +41,8 @@ export function publicView(s: Game): any {
       const told = d ? E.toldRole(s, d) : null; // a role kept back at dawn stays off the phones and the TV
       return { id: p.id, name: p.name, alive, role: told ? told : p.alive && p.fx.exposed ? E.getRole(s, p.roleId).name : null }; }) };
   if ((s.phase === "day" || s.phase === "ended") && s.lastAnnounce && s.lastAnnounce.n === s.day) {
-    const a = E.dawnAnnouncement(s, s.day); const f = s.lastAnnounce.format; const recs: any[] = (s.reports[s.day] && s.reports[s.day].deaths) || [];
-    const showRole = f === "role" || f === "full", showCause = f === "cause" || f === "full";
-    pv.announce = { day: s.day, custom: f === "custom" ? String(s.lastAnnounce.custom || "").slice(0, 600) : null,
-      deaths: a.deaths.map((d, i) => { const role = showRole && !d.cleaned ? d.role : null; return { name: d.name, role, hidden: showRole && d.cleaned, cause: showCause ? d.cause : null, art: role && recs[i] ? artOf(s, recs[i].role) : null }; }), notes: a.notes };
+    const a = announcementOf(s, s.day, s.lastAnnounce.format, s.lastAnnounce.custom); const recs: any[] = (s.reports[s.day] && s.reports[s.day].deaths) || [];
+    pv.announce = { ...a, deaths: a.deaths.map((d, i) => ({ ...d, art: d.role && recs[i] ? artOf(s, recs[i].role) : null })) };
   }
   if (s.phase === "day") pv.notes = s.publicNotes.filter(n => n.ph === "D" + s.day).map(n => n.text);
   const ds = s.dayState;
