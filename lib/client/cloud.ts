@@ -128,11 +128,11 @@ export const Cloud = {
     catch (e: any) { toast(e.message); }
   },
   async deleteSetup(i: number) { const p = A.presets[i]; A.presets.splice(i, 1); saveLibrary(); emit(); if (this.host && p && p.id) await this.remove(p.id); },
-  async saveGroup(g: Group) {
+  async saveGroup(g: Group, what = "Group") {
     const id = g.id || uuid(); const entry: Group = Object.assign({}, g, { id });
     A.groups = [entry, ...A.groups.filter(x => x.id !== id)]; saveLibrary(); emit();
-    if (!this.host) { toast("Group saved on this device"); return; }
-    try { const it = await this.put("group", id, g.name, { players: g.players.length }, { players: g.players }); this.upsertItem(Object.assign(it, { data: { players: g.players } })); toast("Group saved to your account"); }
+    if (!this.host) { toast(`${what} saved on this device`); return; }
+    try { const it = await this.put("group", id, g.name, { players: g.players.length }, { players: g.players }); this.upsertItem(Object.assign(it, { data: { players: g.players } })); toast(`${what} saved to your account`); }
     catch (e: any) { toast(e.message); }
   },
   async deleteGroup(i: number) { const g = A.groups[i]; A.groups.splice(i, 1); saveLibrary(); emit(); if (this.host && g && g.id) await this.remove(g.id); },

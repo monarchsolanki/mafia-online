@@ -3,7 +3,7 @@
 import E from "@/lib/engine/engine";
 import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from "./history";
 import type { Game, NightStep, WillKey } from "@/lib/engine/engine";
-import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
+import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View, type Group } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
@@ -79,7 +79,29 @@ export function renamePlayer(id: string, raw: string): boolean {
   if (A.s.players.some(p => p.id !== id && p.name.toLowerCase() === name.toLowerCase())) { toast("Another player already has that name."); return false; }
   A.ui.sheet = null; return cmd(`Rename to ${name}`, s => { E.getP(s, id)!.name = name.slice(0, 24); });
 }
-export function movePlayer(id: string, d: number) { cmd("Reorder players", s => { const i = s.players.findIndex(p => p.id === id); const j = i + d; if (j < 0 || j >= s.players.length) return; [s.players[i], s.players[j]] = [s.players[j], s.players[i]]; }); }
+/* ---------- seats: the order of the player list is the order round the table ---------- */
+// The pass-around reveal and the Nosy Neighbour go by it, so it only changes before the game starts.
+function seatsOpen(): boolean { if (A.s.phase === "setup") return true; toast("Seats can only change before the game starts."); return false; }
+export function movePlayer(id: string, d: number) { if (!seatsOpen()) return; cmd("Reorder players", s => { const i = s.players.findIndex(p => p.id === id); const j = i + d; if (i < 0 || j < 0 || j >= s.players.length) return; [s.players[i], s.players[j]] = [s.players[j], s.players[i]]; }); }
+/** Two players change seats. Each keeps their id, role and phone. One undo step. */
+export function swapSeats(a: string, b: string): boolean {
+  const i = A.s.players.findIndex(p => p.id === a), j = A.s.players.findIndex(p => p.id === b);
+  if (i < 0 || j < 0 || i === j || !seatsOpen()) return false;
+  return cmd(`Swap ${A.s.players[i].name} and ${A.s.players[j].name}`, s => { [s.players[i], s.players[j]] = [s.players[j], s.players[i]]; });
+}
+/** The saved group these players were loaded from, when only their seats have changed since; otherwise null. */
+export function seatsToSave(): Group | null {
+  const id = A.s.setup.group; const g = id ? A.groups.find(x => x.id === id) : null; if (!g) return null;
+  const now = A.s.players.map(p => p.name);
+  if (now.length !== g.players.length || now.every((n, i) => n === g.players[i])) return null;
+  const sorted = (l: string[]) => JSON.stringify(l.slice().sort());
+  return sorted(now) === sorted(g.players) ? g : null;
+}
+/** Keeps the new seats in the group they were loaded from. Nothing else about the group changes. */
+export async function saveSeats() {
+  const g = seatsToSave(); if (!g) return;
+  await Cloud.saveGroup({ ...g, players: A.s.players.map(p => p.name) }, "Seats");
+}
 export function removePlayer(id: string) { const p = P(id); cmd(`Remove ${p.name}`, s => { s.players = s.players.filter(x => x.id !== id); afterPlayersChange(s); }); }
 
 /* ---------- groups and setups (saved to the account when signed in, else on this device) ---------- */
@@ -91,7 +113,7 @@ export function saveGroup() {
 }
 export function loadGroup(i: number) {
   const g = A.groups[i]; if (!g) return;
-  cmd(`Load group "${g.name}"`, s => { s.players = []; for (const n of g.players) E.addPlayer(s, n); afterPlayersChange(s); });
+  cmd(`Load group "${g.name}"`, s => { s.players = []; for (const n of g.players) E.addPlayer(s, n); afterPlayersChange(s); if (g.id) s.setup.group = g.id; else delete s.setup.group; });
   toast(`Loaded ${g.name}`);
 }
 export function deleteGroup(i: number) {

@@ -6,6 +6,8 @@ import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
+import { useState } from "react";
+import { SeatTable } from "./Seats";
 
 export function fxChips(p: Player): { t: string; tone?: "blood" | "solid" | "muted" }[] {
   const s = A.s; const c: { t: string; tone?: "blood" | "solid" | "muted" }[] = [];
@@ -53,18 +55,37 @@ export function StatsStrip() {
   );
 }
 
+/** The players round the table, for the Game Master only: who is out, who is on trial, and each role. */
+function PlayersTable() {
+  const s = A.s; const trial = s.phase === "day" && s.dayState && s.dayState.open && s.dayState.trial ? s.dayState.trial.accused : null;
+  return <SeatTable label="Players round the table" onTap={id => act.openSheet("player", { id })}
+    seats={s.players.map((p, i) => {
+      const r = p.roleId ? role(p.roleId) : null; const rl = r ? r.name : "Not dealt";
+      const chips = fxChips(p).map(c => c.t);
+      return { id: p.id, name: p.name, sub: rl, out: !p.alive, lit: p.id === trial,
+        label: `Seat ${i + 1}, ${p.name}, ${rl}, ${p.alive ? "alive" : "dead"}${p.id === trial ? ", on trial" : ""}${chips.length ? ". " + chips.join(", ") : ""}` };
+    })} />;
+}
+
 export function PlayersView() {
-  const s = A.s; const f = A.ui.pfilter;
+  const s = A.s; const f = A.ui.pfilter; const [table, setTable] = useState(false);
   const list = s.players.filter(p => f === "all" || (f === "alive" ? p.alive : !p.alive));
   return (
     <>
       <h1 className="display">Players</h1>
       <p className="lead" style={{ marginTop: 10 }}>Your eyes only. Tap a player for their abilities, night history and overrides.</p>
-      <div className="seg" role="group" aria-label="Filter" style={{ marginTop: 18 }}>
-        {([["all", "Everyone"], ["alive", "Alive"], ["dead", "Dead"]] as const).map(([k, l]) => <button key={k} onClick={() => { A.ui.pfilter = k; emit(); }} aria-pressed={f === k}>{l}</button>)}
+      <div className="row" style={{ marginTop: 18, gap: 8, flexWrap: "wrap" }}>
+        {s.players.length > 1 && <div className="seg" role="group" aria-label="Show the players as">
+          <button onClick={() => setTable(false)} aria-pressed={!table}>Tiles</button>
+          <button onClick={() => setTable(true)} aria-pressed={table}>Seats</button>
+        </div>}
+        {!table && <div className="seg" role="group" aria-label="Filter">
+          {([["all", "Everyone"], ["alive", "Alive"], ["dead", "Dead"]] as const).map(([k, l]) => <button key={k} onClick={() => { A.ui.pfilter = k; emit(); }} aria-pressed={f === k}>{l}</button>)}
+        </div>}
       </div>
       {s.phase !== "setup" && <div style={{ marginTop: 16 }}><StatsStrip /></div>}
-      <div className="tiles" style={{ marginTop: 16 }}>{list.length ? list.map(p => <PlayerTile key={p.id} p={p} />) : <p className="small muted">No players here.</p>}</div>
+      {table && s.players.length > 1 ? <PlayersTable />
+        : <div className="tiles" style={{ marginTop: 16 }}>{list.length ? list.map(p => <PlayerTile key={p.id} p={p} />) : <p className="small muted">No players here.</p>}</div>}
     </>
   );
 }
