@@ -69,6 +69,7 @@ export function migrate(s: Game) {
   for (const r of A.customLib) if (!s.customRoles[r.id]) s.customRoles[r.id] = r;
   if (s.dayState && s.dayState.lastWords) delete s.dayState.lastWords; // a countdown left behind by a reload: its screen is gone, so release the phones
   s.setup.disabled = A.prefs.disabled.slice();
+  if (s.config.showdown === undefined) s.config.showdown = true;
   if (s.config.fairDeal === undefined) s.config.fairDeal = true;
   if (s.config.brain === undefined) s.config.brain = true; // games saved before the game brain get it on
   if (s.config.afterlife === undefined) s.config.afterlife = true; // games saved before the afterlife get it on, as new games do

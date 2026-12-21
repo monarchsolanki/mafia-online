@@ -106,6 +106,7 @@ export interface DayState { nominees: string[]; votes: Record<string, string>; o
   reveal?: { key: string; round: number; ballots: RevealedBallot[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
   trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number;
   /** Set while the Game Master's phone reveals a locked-in result: no vote may change. */ locked?: boolean;
+  /** Public count at opening, or zero for an ordinary vote. */ showdown?: number;
   /** Counts the ballots opened today, so each one has its own key. */ ballot?: number }
 
 export interface Game {
@@ -323,6 +324,7 @@ declare const Engine: {
   shownWills(s: Game): ShownWill[];
   lockVote(s: Game): Game;
   unlockVote(s: Game): Game;
+  showdown(s: Game): number;
   readonly WILL_LIMIT: number;
 };
 export default Engine;

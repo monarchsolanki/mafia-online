@@ -47,6 +47,8 @@ export function publicView(s: Game): any {
   }
   if (s.phase === "day") pv.notes = s.publicNotes.filter(n => n.ph === "D" + s.day).map(n => n.text);
   const ds = s.dayState;
+  const showdown = E.showdown(s);
+  if (showdown) pv.showdown = showdown;
   if (s.phase === "day" && ds && ds.open && !ds.locked) {
     const trial = ds.trial ? { id: ds.trial.accused, name: E.pname(s, ds.trial.accused) } : null;
     pv.vote = { key: ballotKey(s), round: ds.round, allowSkip: trial ? false : !!s.config.allowSkip, trial, ghosts: !!s.config.ghostVotes,
@@ -66,7 +68,7 @@ export function publicView(s: Game): any {
     }
   }
   // vote drama: the locked ballots, and the accused's last words while they run
-  if (s.phase === "day" && ds && ds.reveal) pv.voteReveal = ds.reveal;
+  if ((s.phase === "day" || (endedOnTheDay && showdown)) && ds && ds.reveal) pv.voteReveal = ds.reveal;
   // `left` is measured on this device at send time, so phones never compare clocks with the Game Master's
   if (s.phase === "day" && ds && ds.lastWords && !ds.done) pv.lastWords = { target: ds.lastWords.target, name: E.pname(s, ds.lastWords.target), endsAt: ds.lastWords.endsAt, total: ds.lastWords.total, left: Math.max(0, ds.lastWords.endsAt - Date.now()) };
   // the possible-roles list, when the host shares it: names and teams only — which ones are decoys never leaves the host's device
@@ -167,6 +169,8 @@ export function playerView(s: Game, p: Player): any {
   if (s.phase === "day") v.today = { mute: p.fx.blackmailed === s.day, noVote: E.isSilenced(s, p), why: p.fx.silenced === s.day ? "silenced" : E.isSilenced(s, p) ? "accused" : "" };
   const night = phoneNight(s, p); if (night) v.night = night;
   const chat = phoneChat(s, p); if (chat) v.chat = chat;
+  const showdown = E.showdown(s);
+  if (showdown) v.showdown = showdown;
   v.game = s.id;
   return v;
 }

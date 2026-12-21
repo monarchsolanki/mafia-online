@@ -15,6 +15,8 @@ import { Voice } from "@/lib/client/voice";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 import { TvReplay } from "./TvReplay";
+import { TvShowdown, TvVerdict } from "./TvShowdown";
+import { showdownLine, townSpoken } from "@/lib/client/showdown";
 import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
@@ -53,6 +55,7 @@ function dawnWords(a: any): string {
   return `Day ${a.day}. ${a.deaths.map((d: any) => `${d.name} ${d.cause ? `was found dead — ${d.cause}` : "did not wake up"}.${d.hidden ? " Their role is hidden." : d.role ? ` They were the ${d.role}.` : ""}`).join(" ")}${a.notes && a.notes.length ? " " + a.notes.join(" ") : ""}`;
 }
 function cue(pv: any) {
+  if (pendingVerdict(pv)) return;
   const sig = [pv.phase, pv.night, pv.day, pv.announce ? pv.announce.day : "", pv.vote ? pv.vote.key : "", pv.execution ? pv.execution.key : "", pv.voteResult || "", pv.result ? pv.result.faction : ""].join("|");
   if (sig === T.last) return; const first = !T.last; const prev = T.last.split("|"); T.last = sig;
   if (first) return; // the screen just opened: no fanfare for a state it found
@@ -62,7 +65,17 @@ function cue(pv: any) {
   if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
   if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`The town has decided. ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
   if (pv.voteResult && prev[6] !== pv.voteResult) { Sound.confirm(); say(pv.voteResult); return; }
-  if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(pv.vote.trial ? `${pv.vote.trial.name} is on trial. Vote on your phones.` : "The vote is open. Vote on your phones."); }
+  if (pv.vote && prev[4] !== pv.vote.key) {
+    Sound.tick();
+    const message = pv.vote.trial ? `${pv.vote.trial.name} is on trial. Vote on your phones.` : "The vote is open. Vote on your phones.";
+    say(pv.showdown ? `${showdownLine(pv.showdown)} ${message}` : message);
+  }
+}
+
+function pendingVerdict(pv: any) {
+  if (pv.phase !== "ended" || !pv.result || !pv.showdown) return null;
+  const key = `verdict:${pv.game}:${pv.day}`;
+  return T.seen.has(key) ? null : key;
 }
 
 /** A reconnect may find the same reveal, or an old one still attached to the next round. */
@@ -222,6 +235,8 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
         <p className="tv-lead">{pv.voteReveal.outcome}</p>
       </section>
     );
+    if (v && pv.showdown) return <TvShowdown key={v.key} count={pv.showdown} players={pv.players} vote={v}
+      clock={T.bt && <Clock end={T.bt.end} />} />;
     if (v) return (
       <section key={v.key}>
         <p className="tv-kicker">Day {pv.day}{v.round > 1 ? ` · round ${v.round}` : ""}</p>
@@ -234,7 +249,7 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
     if (pv.voteResult) return (
       <section key={"r" + pv.voteResult}>
         <p className="tv-kicker">Day {pv.day}</p>
-        <h1 className="tv-big phase-title">The town has decided.</h1>
+        <h1 className="tv-big phase-title">{pv.showdown && pv.execution ? townSpoken : "The town has decided."}</h1>
         <p className="tv-lead">{pv.voteResult}{pv.execution && pv.execution.role ? ` They were the ${pv.execution.role}.` : pv.execution && pv.execution.hidden ? " Their role is hidden." : ""}</p>
         {pv.execution && !pv.execution.spared && (pv.execution.role || pv.execution.hidden) ? <div className="tv-cards"><Card art={pv.execution.art} name={pv.execution.name} role={pv.execution.hidden ? null : pv.execution.role} line="Executed by the town" photos={photos} size={big ? "lg" : "md"} /></div> : news}
       </section>
@@ -306,7 +321,8 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
     return () => { disconnect(); document.removeEventListener("fullscreenchange", onFull); document.removeEventListener("visibilitychange", onVis); };
   }, [code]);
   const pv = (T.data && T.data.publicView) || {}; const seats = (T.data && T.data.seats) || [];
-  const theAct = T.data ? actOf(pv) : "dusk";
+  const verdict = pendingVerdict(pv);
+  const theAct = pv.showdown && (pv.phase === "day" || verdict) ? "showdown" : T.data ? actOf(pv) : "dusk";
   useEffect(() => { document.documentElement.dataset.act = theAct; }, [theAct]);
 
   const plain = (body: React.ReactNode) => <TvCanvas fit={fit} className="shell tv"><main className="tv-main tv-solo"><section className="tv-stage">{body}</section></main></TvCanvas>;
@@ -324,9 +340,14 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
       T.seen.add(revealKey);
       cue(current); emit();
     };
-    return <TvCanvas fit={fit} className="tv tv-drama"><VoteReveal key={revealKey} autoAdvance
+    return <TvCanvas fit={fit} className="tv tv-drama"><VoteReveal key={revealKey} autoAdvance pace={pv.showdown ? "showdown" : "normal"}
       ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={done} /></TvCanvas>;
   }
+  if (verdict) return <TvCanvas fit={fit} className="tv"><TvVerdict key={verdict} voice={T.voice} onDone={() => {
+    const current = T.data?.publicView;
+    if (!current || pendingVerdict(current) !== verdict) return;
+    T.seen.add(verdict); cue(current); emit();
+  }} /></TvCanvas>;
   const ended = pv.phase === "ended" && pv.result; // the final reveal takes the whole width
   const wills = T.wills;
   const layout = (scene: React.ReactNode) => (
