@@ -565,6 +565,9 @@ figure.ans-card figcaption b { font-size: 1.5rem; font-weight: 720; letter-spaci
 .tv-canvas.tv-drama .tally-row { font-size: 2.2rem; grid-template-columns: minmax(200px, 34%) 1fr 90px; gap: 24px; }
 .tv-canvas.tv-drama .tally-row .num { font-size: 2.6rem; }
 .tv-canvas.tv-drama .tally-bar { height: 30px; border-radius: 30px; }
+.tv-canvas.tv-drama .vote-fit { flex: 1; }
+.tv-canvas.tv-drama .vote-fit .stage-body { max-width: 1540px; }
+.tv-canvas.tv-drama .vote-fit .tally-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; }
 .tv-canvas.tv-drama .lw-ring { width: 380px; }
 .tv-canvas.tv-drama .lw-ring b { font-size: 9rem; }
 .tv-canvas.tv-drama .btn { font-size: 1.6rem; min-height: 72px; }

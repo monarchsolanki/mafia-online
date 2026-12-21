@@ -2,7 +2,7 @@
 // Everything the Game Master can do. Each function is the old app's handler, unchanged in behaviour.
 import E from "@/lib/engine/engine";
 import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from "./history";
-import type { Game, NightStep, WillKey } from "@/lib/engine/engine";
+import type { Game, NightStep, RevealedBallot, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
@@ -512,7 +512,12 @@ export const voteName = (s: Game, id: string) => (id === "skip" ? "No execution"
 function revealVotes(then: () => void, choice?: string) {
   const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
   const t = E.tally(s); const r = t.result; const nm = (id: string) => voteName(s, id); const acc = ds.trial ? ds.trial.accused : null;
-  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
+  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map((p): RevealedBallot => {
+    const target = ds.votes[p.id];
+    const voter = { fromId: p.id, from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(target), w: E.voteWeight(s, p) };
+    if (target === "skip" || target === "guilty" || target === "innocent") return { ...voter, kind: target };
+    return { ...voter, kind: "player", toId: target };
+  });
   const outcome = acc
     ? (r.type === "execute" ? `Guilty — ${nm(acc)} is to be executed.` : r.type === "revote" ? `The vote on ${nm(acc)} is tied — vote again.` : r.type === "random" ? `Tied — a coin toss decides ${nm(acc)}'s fate.`
       : r.type === "host" ? (choice === "guilty" ? `Tied — the Game Master finds ${nm(acc)} guilty.` : `Tied — the Game Master sets ${nm(acc)} free.`) : `Innocent — ${nm(acc)} walks free.`)
