@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Shrink } from "@/components/stage/TvFit";
 import { Icon } from "@/components/ui/Icon";
-import { haptic } from "@/lib/client/sound";
+import { haptic, Sound } from "@/lib/client/sound";
 import type { RevealedBallot as Ballot } from "@/lib/engine/engine";
 import { revealStep, revealedTally, targetLabel, type RevealPace, type RevealPhase } from "@/lib/client/voteReveal";
 
@@ -20,7 +20,10 @@ export function VoteReveal({ ballots, outcome, onDone, doneLabel = "Continue", r
   const { shown, phase, delay } = revealStep(ballots.length, step, pace, autoAdvance);
   const advance = useEffectEvent(() => {
     if (phase === "result") { onDone(); return; }
-    if (phase === "counting") haptic(12);
+    if (phase === "counting") {
+      if (autoAdvance && pace === "showdown") Sound.heartbeat();
+      haptic(12);
+    }
     setStep(n => n + 1);
   });
   // The parent keys this component by reveal. Fresh payload objects and callbacks from a poll
@@ -36,7 +39,7 @@ export function VoteReveal({ ballots, outcome, onDone, doneLabel = "Continue", r
   const last = visible[shown - 1];
   const body = (
     <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: autoAdvance ? 0 : "6vh" }}>
-      <h1 className="display phase-title">The vote{round && round > 1 ? `, round ${round}` : ""}.</h1>
+      <h1 className="display phase-title">{pace === "showdown" ? "Final showdown" : "The vote"}{round && round > 1 ? `, round ${round}` : ""}.</h1>
       <p className="lead" aria-live="polite" style={{ minHeight: "3em", marginTop: 6 }}>
         {last ? <span key={shown} className="settle" style={{ display: "inline-block" }}><b style={{ color: "var(--ink)" }}>{last.from}</b>{last.w && last.w > 1 ? ` (×${last.w})` : ""} votes for <b style={{ color: "var(--ink)" }}>{targetLabel(last)}</b></span> : ballots.length ? "Counting…" : "Nobody voted."}
       </p>

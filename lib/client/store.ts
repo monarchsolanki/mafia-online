@@ -154,6 +154,7 @@ export function actOf(s: Game | null, view: View): string {
   }
   if (s.phase === "night" || s.phase === "reveal-done") return "night";
   if (s.phase === "dawn") return "dawn";
+  if (s.phase === "day" && E.showdown(s)) return "showdown";
   if (s.phase === "day") return s.dayState && s.dayState.open ? "vote" : "day";
   return "dusk";
 }

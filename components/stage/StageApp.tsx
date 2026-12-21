@@ -16,7 +16,7 @@ import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 import { TvReplay } from "./TvReplay";
 import { TvShowdown, TvVerdict } from "./TvShowdown";
-import { showdownLine, townSpoken } from "@/lib/client/showdown";
+import { showdownLine, townSpoken, verdictKey } from "@/lib/client/showdown";
 import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
@@ -56,14 +56,18 @@ function dawnWords(a: any): string {
 }
 function cue(pv: any) {
   if (pendingVerdict(pv)) return;
+  // Day can already show the execution while the Game Master resolves a last stand.
+  const shown = verdictKey(pv);
+  if (shown && pv.phase === "day") T.seen.add(shown);
   const sig = [pv.phase, pv.night, pv.day, pv.announce ? pv.announce.day : "", pv.vote ? pv.vote.key : "", pv.execution ? pv.execution.key : "", pv.voteResult || "", pv.result ? pv.result.faction : ""].join("|");
   if (sig === T.last) return; const first = !T.last; const prev = T.last.split("|"); T.last = sig;
   if (first) return; // the screen just opened: no fanfare for a state it found
   const say = (t: string) => { if (T.voice) Voice.say(t); };
   if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
   if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(`Night ${pv.night}. Everyone, close your eyes.`); return; }
-  if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
-  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`The town has decided. ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
+  // A fast host may have opened voting before the first poll of the day. Read what's on screen.
+  if (pv.phase === "day" && pv.announce && !pv.showdown && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
+  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`${pv.showdown ? townSpoken : "The town has decided."} ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
   if (pv.voteResult && prev[6] !== pv.voteResult) { Sound.confirm(); say(pv.voteResult); return; }
   if (pv.vote && prev[4] !== pv.vote.key) {
     Sound.tick();
@@ -74,8 +78,8 @@ function cue(pv: any) {
 
 function pendingVerdict(pv: any) {
   if (pv.phase !== "ended" || !pv.result || !pv.showdown) return null;
-  const key = `verdict:${pv.game}:${pv.day}`;
-  return T.seen.has(key) ? null : key;
+  const key = verdictKey(pv);
+  return key && !T.seen.has(key) ? key : null;
 }
 
 /** A reconnect may find the same reveal, or an old one still attached to the next round. */

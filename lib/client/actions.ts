@@ -5,6 +5,7 @@ import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from
 import type { Game, NightStep, RevealedBallot, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
+import { townSpoken } from "./showdown";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
 import { Cloud } from "./cloud";
@@ -490,7 +491,7 @@ function executionScene(targetId: string) {
     after: s.phase === "ended" ? () => { winScene(); emit(); } : undefined };
   const ov = A.ui.overlay!; const nm = ov.name as string;
   narrate(ov.spared ? `The town has decided. ${nm} was voted out — but survives. They are the Prince.`
-    : `The town has decided. ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
+    : `${E.showdown(s) ? townSpoken : "The town has decided."} ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
 }
 /* ---------- vote drama: the ballots one by one, then the accused's last words ---------- */
 /** Before an execution: a countdown for the accused to speak, on this phone and every player's phone. */

@@ -1,4 +1,5 @@
 "use client";
+import { showdownLabel } from "@/lib/client/showdown";
 import { Awards } from "@/components/ui/Awards";
 import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
@@ -462,7 +463,7 @@ function DayAbilities() {
 }
 
 function Day() {
-  const s = A.s;
+  const s = A.s; const count = E.showdown(s);
   const bm = s.players.filter(p => p.alive && p.fx.blackmailed === s.day), sl = s.players.filter(p => p.alive && E.isSilenced(s, p));
   const notes = s.publicNotes.filter(n => n.ph === "D" + s.day);
   return (<>
@@ -478,6 +479,7 @@ function Day() {
       </section>) : null}
     <BrainCard />
     <Timer />
+    {count > 0 && <p className="showdown-label">{s.dayState?.open ? showdownLabel(count) : "Final showdown"}</p>}
     <Execution />
     <DayAbilities />
     <div className="row" style={{ marginTop: 26 }}><button className="btn ghost sm" onClick={act.restartDay}><Icon name="restart" size="sm" />Restart Day {s.day}</button></div>

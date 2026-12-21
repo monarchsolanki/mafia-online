@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import E, { type Game } from "@/lib/engine/engine";
 import { playerView, publicView } from "@/lib/client/online";
+import { showdownLabel, showdownLine, verdictKey } from "@/lib/client/showdown";
+import { tvRevealKey } from "@/lib/client/voteReveal";
 
 function day(roles = ["mafia", "villager", "villager", "villager"]) {
   const s = E.newGame();
@@ -21,6 +23,26 @@ function voteOut(s: Game, i: number) {
 }
 
 describe("Final showdown", () => {
+  test.each([[1, "One"], [2, "Two"], [3, "Three"], [4, "Four"]] as const)("the voice and phones both use %i living", (n, word) => {
+    const left = n === 1 ? "player left" : "players left";
+    expect(showdownLine(n)).toBe(`${word} ${left}. This vote could decide everything.`);
+    expect(showdownLabel(n)).toBe(`Final showdown · ${n} ${left}`);
+  });
+
+  test("a Jester win holds the same locked reveal through the public result", () => {
+    const s = day(["mafia", "jester", "villager", "villager"]);
+    open(s);
+    const [a, b] = s.players;
+    E.castVote(s, a.id, b.id);
+    E.lockVote(s);
+    s.dayState!.reveal = { key: "j", round: 1, ballots: [{ from: a.name, to: b.name, w: 1 }], outcome: "Executed" };
+    const key = tvRevealKey(publicView(s));
+    expect(key).toBeTruthy();
+    E.unlockVote(s); E.confirmVote(s);
+    expect(s.phase).toBe("ended");
+    expect(tvRevealKey(publicView(s))).toBe(key);
+  });
+
   test("on by default, frozen when the ballot opens, and a fresh decision next day", () => {
     const s = day(["mafia", "villager", "villager", "villager", "villager"]);
     expect(s.config.showdown).toBe(true);
@@ -92,8 +114,12 @@ describe("Final showdown", () => {
     voteOut(t, 0); count(t, 4);
     expect(publicView(t).result).toBeUndefined();
     expect(t.pending[0].type).toBe("laststand");
+    const shown = verdictKey(publicView(t));
+    expect(shown).toBeTruthy();
     E.resolvePrompt(t, t.pending[0].id, t.players[1].id);
     expect(publicView(t).result.faction).toBe("mafia"); count(t, 4);
+    expect(verdictKey(publicView(t))).toBe(shown);
+    expect(verdictKey({ ...publicView(t), game: "rematch" })).not.toBe(shown);
   });
 
   test("an unannounced death and an end at night never start a showdown", () => {
