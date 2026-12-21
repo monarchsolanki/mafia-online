@@ -9,6 +9,7 @@ import QRCode from "qrcode";
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { Icon } from "@/components/ui/Icon";
 import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
+import { tvRevealKey } from "@/lib/client/voteReveal";
 import { Sound, soundSetup } from "@/lib/client/sound";
 import { Voice } from "@/lib/client/voice";
 import { RoleArt } from "@/components/roles/RoleArt";
@@ -65,6 +66,12 @@ function cue(pv: any) {
   if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(pv.vote.trial ? `${pv.vote.trial.name} is on trial. Vote on your phones.` : "The vote is open. Vote on your phones."); }
 }
 
+/** A reconnect may find the same reveal, or an old one still attached to the next round. */
+function pendingReveal(pv: any) {
+  const key = tvRevealKey(pv);
+  return key && !pv.lastWords && !T.seen.has(key) ? key : null;
+}
+
 async function load() {
   try {
     const j = await api("stage", T.key ? { code: T.code, key: T.key } : { code: T.code });
@@ -72,7 +79,11 @@ async function load() {
     T.data = j; T.err = ""; const pv = j.publicView || {}; const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0;
     if (pv.vote && typeof pv.vote.left === "number") { if (!T.bt || T.bt.key !== pv.vote.key) T.bt = { key: pv.vote.key, end: Date.now() + Math.max(0, pv.vote.left - age) }; } else T.bt = null;
     if (pv.lastWords) { const k = `${pv.lastWords.target}|${pv.lastWords.endsAt}`; if (!T.lw || T.lw.key !== k) T.lw = { key: k, end: Date.now() + Math.max(0, (typeof pv.lastWords.left === "number" ? pv.lastWords.left : pv.lastWords.total * 1000) - age) }; } else T.lw = null;
-    cue(pv); emit();
+    // Last words take over immediately. Never replay these ballots when the countdown ends.
+    const key = tvRevealKey(pv);
+    if (pv.lastWords && key) T.seen.add(key);
+    if (!pendingReveal(pv)) cue(pv);
+    emit();
   } catch (e: any) {
     if (e.status === 404 || e.status === 403) { T.gone = true; T.err = e.status === 404 ? `Room ${T.code} has closed, or the code is wrong. Check it on the Game Master’s phone.` : e.message; disconnect(); }
     else T.err = T.data ? "Reconnecting…" : "Can’t reach the game right now. Still trying…";
@@ -205,7 +216,7 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
       </div>
     ) : null;
     // the ballots have been shown; the Game Master is about to carry out the result
-    if (v && pv.voteReveal && pv.voteReveal.round === v.round && !pv.voteResult) return (
+    if (pv.voteReveal && (!v || pv.voteReveal.round === v.round) && !pv.voteResult && !pv.verdict) return (
       <section key={"in" + pv.voteReveal.key}>
         <p className="tv-kicker">Day {pv.day}</p>
         <h1 className="tv-big phase-title">The votes are in.</h1>
@@ -306,9 +317,17 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
 
   // full-screen moments: last words, then the ballots one by one (once per screen)
   if (pv.lastWords) return <TvCanvas fit={fit} className="tv tv-drama"><LastWords name={pv.lastWords.name} endsAt={T.lw ? T.lw.end : pv.lastWords.endsAt} total={pv.lastWords.total} /></TvCanvas>;
-  if (pv.voteReveal && !T.seen.has(pv.voteReveal.key)) {
-    const k = pv.voteReveal.key; const done = () => { T.seen.add(k); emit(); };
-    return <TvCanvas fit={fit} className="tv tv-drama"><RevealOnce key={k} r={pv.voteReveal} onDone={done} /></TvCanvas>;
+  const revealKey = pendingReveal(pv);
+  if (revealKey) {
+    const r = pv.voteReveal;
+    const done = () => {
+      const current = T.data?.publicView;
+      if (!current || pendingReveal(current) !== revealKey) return;
+      T.seen.add(revealKey);
+      cue(current); emit();
+    };
+    return <TvCanvas fit={fit} className="tv tv-drama"><VoteReveal key={revealKey} autoAdvance
+      ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={done} /></TvCanvas>;
   }
   const ended = pv.phase === "ended" && pv.result; // the final reveal takes the whole width
   const wills = T.wills;
@@ -334,9 +353,4 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
   return ended
     ? <EndScreen r={pv.result} photos={photos} layout={layout} />
     : layout(<Main pv={pv} seats={seats} photos={photos} big={big} />);
-}
-/** The ballots, revealed on their own; the screen moves on by itself a few seconds after the last one. */
-function RevealOnce({ r, onDone }: { r: any; onDone: () => void }) {
-  useEffect(() => { const t = setTimeout(onDone, 900 + 750 * (r.ballots || []).length + 8000); return () => clearTimeout(t); }, [r, onDone]);
-  return <VoteReveal ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={onDone} />;
 }
