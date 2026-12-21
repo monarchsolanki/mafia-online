@@ -531,13 +531,14 @@ export function voteOutcome(s: Game, choice?: string | null): string {
     : r.type === "execute" ? `${nm(r.target)} is to be executed.` : r.type === "revote" ? `A tie between ${r.tied.map(nm).join(" and ")} — they face a revote.` : r.type === "random" ? `A tie between ${r.tied.map(nm).join(" and ")} — one is picked at random.`
     : r.type === "host" ? (choice && choice !== "skip" ? `A tie — the Game Master chose ${nm(choice)}.` : "A tie — the Game Master chose no execution.") : r.reason || "Nobody is executed.";
 }
-function revealVotes(then: () => void, choice?: string) {
+/** `again`: the key of the reveal already announced for this lock, shown again after a reload so no screen counts twice. */
+function revealVotes(then: () => void, choice?: string, again?: string) {
   const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
   const nm = (id: string) => voteName(s, id);
   const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
   const outcome = voteOutcome(s, choice);
   if (!ballots.length) { then(); return; }
-  ds.reveal = { key: `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again
+  ds.reveal = { key: again || `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again
   A.ui.overlay = { type: "votes", ballots, outcome, round: ds.round, then }; emit();
 }
 export function finishVotes() { const ov = A.ui.overlay; A.ui.overlay = null; emit(); if (ov && ov.then) ov.then(); }
@@ -557,6 +558,7 @@ const ballotsSeen = (votes: Record<string, string>) => JSON.stringify(Object.key
 /** Reveal the ballots, give the condemned their last words, then lock the vote in. `choice` is the Game Master's tie-break. */
 function settleVote(choice?: string, seen?: string) {
   const s = A.s; const ds = s.dayState; if (!ds || !ds.open) return;
+  const again = ds.locked && ds.reveal ? ds.reveal.key : undefined;
   if (ds.locked) choice = ds.lockChoice ?? undefined; // carrying on after a reload: the result already announced, tie-break and all
   else {
     if (seen !== undefined && seen !== ballotsSeen(ds.votes)) { toast("A vote just changed. Check the result, then lock it in again."); emit(); return; }
@@ -564,7 +566,7 @@ function settleVote(choice?: string, seen?: string) {
     E.lockVote(s, choice ?? null); save();
   }
   const dies = condemned(s, choice); const exec = carryOut(choice);
-  revealVotes(() => (dies ? lastWordsThen(dies, exec) : exec()), choice);
+  revealVotes(() => (dies ? lastWordsThen(dies, exec) : exec()), choice, again);
 }
 /** Who the locked-in result executes, if anyone. */
 function condemned(s: Game, choice?: string): string | null {
