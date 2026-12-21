@@ -67,7 +67,9 @@ export function boot() {
 }
 export function migrate(s: Game) {
   for (const r of A.customLib) if (!s.customRoles[r.id]) s.customRoles[r.id] = r;
-  if (s.dayState && s.dayState.lastWords) delete s.dayState.lastWords; // a countdown left behind by a reload: its screen is gone, so release the phones
+  // A countdown left behind by a reload: its screen is gone, so release the phones. A locked result keeps its last
+  // words, so "Carry on" picks them up where they were and the execution announced is the one carried out.
+  if (s.dayState && s.dayState.lastWords && !(s.dayState.open && s.dayState.locked)) delete s.dayState.lastWords;
   s.setup.disabled = A.prefs.disabled.slice();
   if (s.config.showdown === undefined) s.config.showdown = true;
   if (s.config.fairDeal === undefined) s.config.fairDeal = true;
