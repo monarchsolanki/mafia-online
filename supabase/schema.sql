@@ -208,3 +208,61 @@ revoke all on function public.afterlife_save(text, text, text, text, int, int, j
 grant execute on function public.afterlife_save(text, text, text, text, int, int, jsonb, text), public.afterlife_close(text, text), public.afterlife_open(text, text), public.afterlife_clear(text, text, text), public.afterlife_prune(text) to service_role;
 -- tell the Data API about the new table and functions straight away
 notify pgrst, 'reload schema';
+
+-- Last wills -------------------------------------------------------------------------------------
+-- Life zero ends at the first announced death. Only a seat's own phone may write. The room checks
+-- each private read. Removing a seat or closing a room also removes every will for that seat.
+create table if not exists public.last_wills (
+  room_code text not null,
+  game_id   text not null,
+  seat_id   text not null,
+  life      int not null check (life >= 0),
+  rev       int not null check (rev between 1 and 1000000000),
+  body      text not null check (char_length(body) <= 300),
+  primary key (room_code, seat_id, game_id, life),
+  foreign key (room_code, seat_id) references public.seats(room_code, seat_id) on delete cascade
+);
+alter table public.last_wills enable row level security;
+revoke all on public.last_wills from public, anon, authenticated;
+grant all on public.last_wills to service_role;
+
+-- Hold the seat through the write so reset, announcement, another edit and revival cannot
+-- interleave with the eligibility check. Clearing a will keeps the revision and an empty body.
+create or replace function public.will_save(p_room text, p_seat text, p_tok text, p_game text, p_life int, p_rev int, p_body text)
+returns text language plpgsql set search_path = '' as $$
+declare
+  v jsonb;
+  prior public.last_wills%rowtype;
+begin
+  select s.view into v from public.seats s where s.room_code = p_room and s.seat_id = p_seat
+    and p_tok <> '' and split_part(s.token_hash, ':', 1) = p_tok for update;
+  if not found then return 'gone'; end if;
+  if not coalesce(v @> jsonb_build_object('game', p_game, 'alive', true, 'will',
+    jsonb_build_object('game', p_game, 'open', true, 'life', p_life)), false) then return 'closed'; end if;
+
+  select * into prior from public.last_wills where room_code = p_room and seat_id = p_seat
+    and game_id = p_game and life = p_life;
+  if found and prior.rev >= p_rev then
+    if prior.rev = p_rev and prior.body = p_body then return 'same'; end if;
+    return 'stale';
+  end if;
+  insert into public.last_wills(room_code, seat_id, game_id, life, rev, body)
+    values (p_room, p_seat, p_game, p_life, p_rev, p_body)
+    on conflict (room_code, seat_id, game_id, life) do update set rev = excluded.rev, body = excluded.body;
+  return 'saved';
+end $$;
+
+-- Separate from afterlife_clear so either table can be installed first. Only the pending
+-- reset or the new claim still holding the seat can clear it. A PIN rejoin keeps the draft.
+create or replace function public.will_clear(p_room text, p_seat text, p_holder text)
+returns boolean language plpgsql set search_path = '' as $$
+begin
+  perform 1 from public.seats where room_code = p_room and seat_id = p_seat and token_hash = p_holder for update;
+  if not found then return false; end if;
+  delete from public.last_wills where room_code = p_room and seat_id = p_seat;
+  return true;
+end $$;
+
+revoke all on function public.will_save(text, text, text, text, int, int, text), public.will_clear(text, text, text) from public, anon, authenticated;
+grant execute on function public.will_save(text, text, text, text, int, int, text), public.will_clear(text, text, text) to service_role;
+notify pgrst, 'reload schema';

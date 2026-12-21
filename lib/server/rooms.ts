@@ -72,6 +72,16 @@ function checkNightChoice(view: any, b: any): { step_key: string; ab: string | n
 const AFTERLIFE_WINNERS = ["town", "mafia", "other"];
 const GAME_OVER = "The game is over. Your last saved guesses count.";
 const validGame = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+const validLife = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0 && Number(n) <= 1e9;
+
+// Only the announced death of an uncleaned player has a pending will. The will for
+// death n belongs to life n - 1, while guesses after that death belong to life n.
+async function willSeat(store: Store, code: string, b: any) {
+  const seat = await store.getSeat(code, b.seat);
+  const view = seat?.view;
+  if (view?.game !== b.game || view.alive !== false || view._willLife !== b.life) fail(403, "No will is due for that player.");
+  return seat!;
+}
 async function checkGuess(store: Store, code: string, seat: any, b: any) {
   const a = seat.view && seat.view.afterlife;
   if (!a || !validGame(a.game)) fail(403, "You can’t guess right now.");
@@ -114,8 +124,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
     case "config": {
       const c = config();
       // which newer tables exist: until the owner runs the new schema, the features that need them stay hidden
-      let afterlife = false; try { await store.probeAfterlife(); afterlife = true; } catch { /* hidden */ }
-      return { realtime: c.url && c.publishableKey ? { url: c.url, key: c.publishableKey } : null, storage: store.kind, features: { afterlife } };
+      const [afterlife, wills] = await Promise.all([store.probeAfterlife(), store.probeWills()].map(p => p.then(() => true, () => false)));
+      return { realtime: c.url && c.publishableKey ? { url: c.url, key: c.publishableKey } : null, storage: store.kind, features: { afterlife, wills } };
     }
     case "create": {
       if (!isPost) fail(405, "Use POST.");
@@ -132,13 +142,17 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       const seats = Array.isArray(b.seats) ? b.seats : fail(400, "seats missing");
       if (seats.length > LIMITS.seats) fail(400, `At most ${LIMITS.seats} players.`);
       const views = b.views && typeof b.views === "object" ? b.views : {};
+      const publicView = b.publicView && typeof b.publicView === "object" ? b.publicView : {};
+      const deaths = Array.isArray(b.willDeaths) ? b.willDeaths : [];
       const rows = seats.map((s: any, i: number) => {
         if (!s || !validId(s.id) || typeof s.name !== "string") fail(400, "Bad seat data.");
-        const view = views[s.id] || {};
+        const view = { ...views[s.id] };
+        delete view._willLife;
+        const death = deaths.find((k: any) => k?.seat === s.id && k.game === view.game && validLife(k.life));
+        if (death && view.alive === false && view.game === publicView.game) view._willLife = death.life;
         if (size(view) > LIMITS.view) fail(413, "A player view is too large.");
         return { seat_id: s.id, ord: i, name: s.name.slice(0, LIMITS.name), view };
       });
-      const publicView = b.publicView && typeof b.publicView === "object" ? b.publicView : {};
       if (size(publicView) > LIMITS.publicView) fail(413, "Public view too large.");
       await store.upsertSeats(room.code, rows);
       const keep = rows.map((r: any) => r.seat_id);
@@ -251,7 +265,8 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (!room) fail(404, "room-gone");
       const pv = room!.public_view || {};
       const myVote = pv.vote && pv.vote.key ? await store.getVote(code, seat.seat_id, pv.vote.key) : null;
-      const view = seat.view || {};
+      const view = { ...seat.view };
+      delete view._willLife; // host-only permission, including after the game ends
       let chat: any[] | null = null;
       if (view.chat && view.chat.channel) { try { chat = chatOut(await store.listChat(code, view.chat.channel, CHAT_PAGE), seat.seat_id); } catch { chat = null; } }
       let sent: Record<string, any> = {};
@@ -266,8 +281,17 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
         // the seat may have been reset and taken while that was read: only the phone that still holds it gets them
         if (afterlife?.saved) await playerSeat(store, code, q.seat, q.token);
       }
+      let will;
+      if (view.will?.open && validGame(view.game) && view.will.game === view.game && validLife(view.will.life)) {
+        try { will = { saved: await store.getWill(code, view.game, seat.seat_id, view.will.life), closed: false }; }
+        catch { will = { failed: true }; }
+        if (will.saved) {
+          const latest = await playerSeat(store, code, q.seat, q.token);
+          if (latest.view?.game !== view.game || !latest.view.will?.open || latest.view.will.life !== view.will.life) will = { saved: null, closed: true };
+        }
+      }
       // now/at (both server time) let a phone tell how old the Game Master's last update is without trusting its own clock
-      return { version: room!.version, name: seat.name, view, publicView: pv, myVote: myVote ? myVote.target : null, chat, sent, now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null, ...(afterlife ? { afterlife } : {}) };
+      return { version: room!.version, name: seat.name, view, publicView: pv, myVote: myVote ? myVote.target : null, chat, sent, now: Date.now(), at: room!.updated_at ? Date.parse(room!.updated_at) : null, ...(afterlife ? { afterlife } : {}), ...(will ? { will } : {}) };
     }
     case "vote": {
       if (!isPost) fail(405, "Use POST.");
@@ -303,6 +327,34 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
       if (body.length > CHAT_MAX) fail(400, `Keep it under ${CHAT_MAX} characters.`);
       await store.insertChat(code, { channel: c.channel, seat_id: seat.seat_id, name: seat.name, body });
       return { ok: true, chat: chatOut(await store.listChat(code, c.channel, CHAT_PAGE), seat.seat_id) };
+    }
+    case "will": {
+      if (!isPost) fail(405, "Use POST.");
+      const code = cleanCode(b.code);
+      const seat = await playerSeat(store, code, b.seat, b.token);
+      const w = seat.view?.will;
+      if (!w?.open || seat.view.alive !== true) fail(403, "You can’t edit a will right now.");
+      if (!validGame(b.game) || !validLife(b.life) || b.game !== seat.view.game || b.game !== w.game || b.life !== w.life) fail(409, "The game has moved on.");
+      if (!Number.isInteger(b.rev) || b.rev < 1 || b.rev > 1e9 || typeof b.body !== "string" || [...b.body].length > 300 || /[\u0000\ud800-\udfff]/u.test(b.body)) fail(400, "Enter up to 300 characters.");
+      const { game, life, rev, body } = b;
+      const result = await store.saveWill(code, b.seat, parseSeat(seat.token_hash).tok, { game, life, rev, body });
+      if (result === "gone") fail(403, "seat-reset");
+      if (result === "closed" || result === "stale") fail(409, "Check the latest saved will.");
+      return { ok: true, rev };
+    }
+    case "readWill": {
+      if (!isPost) fail(405, "Use POST.");
+      const room = await hostRoom(store, b);
+      if (!validId(b.seat) || !validGame(b.game) || !validLife(b.life)) fail(400, "Bad will request.");
+      const pv = room.public_view;
+      if (pv?.game !== b.game || !pv.players?.some((p: any) => p.id === b.seat && p.alive === false)) fail(403, "No announced death.");
+      const seat = await willSeat(store, room.code, b);
+      if (!seat.token_hash) return { body: null };
+      if (seat.token_hash.startsWith("reset-")) fail(409, "The seat changed. Try again.");
+      const saved = await store.getWill(room.code, b.game, b.seat, b.life);
+      const latest = await willSeat(store, room.code, b);
+      if (parseSeat(seat.token_hash).tok !== parseSeat(latest.token_hash).tok) fail(409, "The seat changed. Try again.");
+      return { body: saved?.body ?? null };
     }
     case "guess": {
       if (!isPost) fail(405, "Use POST.");
