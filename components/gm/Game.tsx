@@ -427,7 +427,7 @@ function Execution() {
     <section>
       <div className="spread"><h2 className="title">{acc ? `${nm(acc)} is on trial` : "Phones are voting"}{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
       {ds.ballotEndsAt ? <BallotClock endsAt={ds.ballotEndsAt} /> : null}
-      {ds.locked && <p className="note" style={{ marginTop: 12 }}><Icon name="gavel" size="sm" /><span>This result is locked in, so votes can’t change. Tap “{acc ? "Lock in the verdict" : "Lock in the result"}” to show it again.</span></p>}
+      {ds.locked && <p className="note" style={{ marginTop: 12 }}><Icon name="gavel" size="sm" /><span><b>Locked in: {ds.reveal ? ds.reveal.outcome : act.voteOutcome(s, ds.lockChoice)}</b> The votes can’t change. Carry it out, or cancel the lock to change them.</span></p>}
       <MayorNote /><GhostNote />
       <div className="stack" style={{ marginTop: 16, gap: 10 }}>
         {(shown.length ? shown : opts.slice(0, 3)).map(o => (
@@ -437,6 +437,7 @@ function Execution() {
             <b className="num" style={{ textAlign: "right" }}>{t.totals[o] || 0}</b>
           </div>))}
       </div>
+      {ds.locked ? <div className="row" style={{ marginTop: 16 }}><button className="btn primary" onClick={act.resumeVote}><Icon name="gavel" />Carry on</button><button className="btn ghost" onClick={act.cancelLock}>Cancel the lock</button></div> : <>
       <p className="subtitle" style={{ marginTop: 16 }}>{preview}</p>
       <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.voteConfirm}><Icon name="gavel" />{acc ? "Lock in the verdict" : "Lock in the result"}</button><button className="btn ghost" onClick={act.voteClose}>{acc ? "Call off the trial" : "Close voting"}</button></div>
       {acc && <div style={{ marginTop: 20 }}><h3 className="label">Or by a show of hands</h3><div className="row" style={{ marginTop: 8 }}><button className="btn sm danger" onClick={() => act.trialVerdict("guilty")}>Guilty</button><button className="btn sm" onClick={() => act.trialVerdict("innocent")}>Innocent</button></div></div>}
@@ -444,6 +445,7 @@ function Execution() {
         {noPhone.map(p => <Picker key={p.id} label={`${p.name}${p.alive ? "" : " · ghost vote"}${E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}`} value={ds.votes[p.id] || ""} placeholder="No vote yet" clearable layout={acc ? "list" : "grid"} options={opts.map(o => ({ id: o, name: nm(o) }))} onPick={v => act.voteManual(p.id, v)} />)}
       </div>}
       {!acc && <><p className="small muted" style={{ marginTop: 20 }}>Or tap a player to execute them now:</p>{pick}</>}
+      </>}
     </section>
   );
 }
