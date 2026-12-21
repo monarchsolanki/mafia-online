@@ -380,16 +380,21 @@ export const Online = {
     }
   },
   async refresh() {
-    if (!this.room) return;
+    const room = this.room; if (!room) return;
     const key = voteKey(A.s); const nk = nightKeyOf(A.s);
     try {
-      const j = await this.api("status", { code: this.room.code, hostSecret: this.room.hostSecret, voteKey: key, nightKey: phoneMode(A.s) === "off" ? "" : nk, chat: this.readChat });
+      const j = await this.api("status", { code: room.code, hostSecret: room.hostSecret, voteKey: key, nightKey: phoneMode(A.s) === "off" ? "" : nk, chat: this.readChat });
+      // A delayed poll can outlive the room or arrive on a different night of the same game.
+      if (this.room !== room || nk !== nightKeyOf(A.s)) return;
       j.night = j.night || []; j.chat = j.chat || [];
       const before = JSON.stringify([this.status.seats, this.status.night, this.status.chat]); this.status = j; const hadErr = !!this.err; this.err = "";
       const votesChanged = applyRemoteVotes(j.votes, key); const nightChanged = applyRemoteNight(j.night, nk);
       const changed = votesChanged || nightChanged;
       if (changed) { save(); emit(); } else if (hadErr || before !== JSON.stringify([j.seats, j.night, j.chat])) emit();
-    } catch (e: any) { this.err = e.message; if (e.status === 404 || e.status === 403) this.lost(); }
+    } catch (e: any) {
+      if (this.room !== room) return;
+      this.err = e.message; if (e.status === 404 || e.status === 403) this.lost();
+    }
   },
   lost() { willReader.clear(); this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; toast("The online room has closed. Host a new one to reconnect the phones."); emit(); },
   async resetSeat(id: string) {
@@ -410,7 +415,7 @@ export const willReader = createWillReader(() =>
 /** Night choices sent from phones become recorded actions, checked again against the rules engine.
  *  Each phone change is applied once, so the Game Master can still overrule it on this phone. */
 export function applyRemoteNight(rows: any[], key: string): boolean {
-  const s = A.s; if (!key || s.phase !== "night" || !rows || !rows.length) return false;
+  const s = A.s; if (!key || key !== nightKeyOf(s) || !rows || !rows.length) return false;
   if (!s.nightUi || s.nightUi.night !== s.night) s.nightUi = { night: s.night, visited: {} };
   const ui = s.nightUi; ui.phone = ui.phone || {};
   const steps = E.nightSteps(s); let changed = false, fresh = 0;
