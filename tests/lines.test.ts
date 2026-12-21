@@ -1,11 +1,19 @@
 // Livelier narration: a few wordings for each spoken moment, picked from public facts only, so the Game Master's phone
 // and the TV say the same words and nothing about hidden roles changes what is said.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import Engine from "@/lib/engine/engine";
 import { openLine, closeLine, dawnLine, sleepLine, wakeLine } from "@/lib/client/script";
-import { LINES, pick, nightFalls, dawnWords, voteOpens, decided, gameOver, CUSTOM_LIMIT } from "@/lib/client/lines";
+import { LINES, pick, nightFalls, dawnWords, voteOpens, decided, gameOver, CUSTOM_LIMIT, customText, dawnScene } from "@/lib/client/lines";
 import { publicView } from "@/lib/client/online";
+import { A } from "@/lib/client/store";
+import * as act from "@/lib/client/actions";
+import { TvNews } from "@/components/stage/StageApp";
+import { Morning } from "@/components/player/PlayerApp";
+import { DeathScene } from "@/components/fx/DeathScene";
+import { OverlayHost } from "@/components/gm/Overlays";
 
 const E: any = Engine;
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Arjun", "Tara"];
@@ -66,11 +74,15 @@ describe("picking a line", () => {
     const same = (a: string, b: string, n: number) => a.replace(`${n + 1}`, "#") === b.replace(`${n}`, "#");
     for (let g = 0; g < 50; g++) for (let n = 1; n < 12; n++) {
       const id = "game-" + g;
-      if (n > 1) expect(same(nightFalls(id, n + 1), nightFalls(id, n), n)).toBe(false);
+      expect(same(nightFalls(id, n + 1), nightFalls(id, n), n)).toBe(false);
       expect(pick(id, "eyes", n + 1, LINES.eyesClosed())).not.toBe(pick(id, "eyes", n, LINES.eyesClosed()));
       expect(same(pick(id, "wake", n + 1, LINES.wake(n + 1)), pick(id, "wake", n, LINES.wake(n)), n)).toBe(false);
       expect(pick(id, "quiet", n + 1, LINES.quiet())).not.toBe(pick(id, "quiet", n, LINES.quiet()));
     }
+  });
+  test("the first night never sounds like the second", () => {
+    for (const first of LINES.firstNight()) for (const second of LINES.night(2))
+      expect(first.replace("1", "#")).not.toBe(second.replace("2", "#"));
   });
   test("different games don't all start the same way", () => {
     const seen = new Set<string>(); for (let g = 0; g < 30; g++) seen.add(nightFalls("game-" + g, 2));
@@ -160,5 +172,54 @@ describe("nothing about hidden roles changes what is said", () => {
       expect(tv(a)).toBe(tv(b));
       expect(dawnLine(a, 1, f, "Something happened.")).not.toBe("");
     }
+  });
+});
+
+describe("custom text on every screen", () => {
+  const tvNews = (s: any) => renderToStaticMarkup(createElement(TvNews, { pv: publicView(s), photos: {}, big: true }));
+  const morning = (s: any) => renderToStaticMarkup(createElement(Morning, { pv: publicView(s) }));
+  test("an empty custom announcement lists no deaths on the TV or the phones, and reads only the day", () => {
+    const s = dawn("Kabir", "custom", "");
+    expect(publicView(s).announce.custom).toBe("");
+    expect(tvNews(s)).toBe("");
+    expect(morning(s)).toBe("");
+    expect(dawnScene(publicView(s).announce)).toEqual({ deaths: [], custom: "" });
+    expect(tv(s)).toBe(pick(s.id, "wake", 1, LINES.wake(1)));
+  });
+  test("custom text shows instead of the deaths", () => {
+    const s = dawn("Kabir", "custom", "The fog lifts.");
+    expect(tvNews(s)).toContain("The fog lifts."); expect(tvNews(s)).not.toContain("Kabir");
+    expect(morning(s)).toContain("The fog lifts."); expect(morning(s)).not.toContain("Kabir");
+    expect(dawnScene(publicView(s).announce)).toEqual({ deaths: [], custom: "The fog lifts." });
+  });
+  test("the news read out by the town still lists the deaths", () => {
+    const s = dawn("Kabir", "name");
+    expect(tvNews(s)).toContain("Kabir"); expect(morning(s)).toContain("Kabir");
+    expect(dawnScene(publicView(s).announce).deaths.map(d => d.name)).toEqual(["Kabir"]);
+  });
+  test("an empty custom announcement is not shown as a quiet night", () => {
+    const scene = (custom: string | null) => renderToStaticMarkup(createElement(DeathScene, { heading: "Day 1.", deaths: [], custom, onDone: () => {} }));
+    expect(scene("")).not.toContain("sunrise");
+    expect(scene(null)).toContain("sunrise");
+  });
+  test("the Game Master's phone shows the same: their own words, or the deaths, never both", () => {
+    const host = (custom: string, format = "custom") => {
+      A.s = dawn("Kabir", format, custom); A.ui.overlay = { type: "announce", n: 1, format, custom } as any;
+      const html = renderToStaticMarkup(createElement(OverlayHost)); A.ui.overlay = null; return html;
+    };
+    expect(host("")).toContain("The town wakes.");
+    expect(host("")).not.toContain("one of its own");
+    expect(host("")).not.toContain("sunrise");
+    expect(host("", "name")).toContain("The town wakes to find one of its own gone.");
+  });
+  test("starting the day keeps one custom text on the Game Master's phone, in the saved game and on the TV", () => {
+    A.s = E.resolveNight(game()); A.hist = []; A.ui.annFormat = "custom"; A.ui.annCustom = "  " + "x".repeat(CUSTOM_LIMIT + 1) + "  ";
+    act.startDay();
+    const want = "x".repeat(CUSTOM_LIMIT);
+    expect((A.ui.overlay as any).custom).toBe(want);
+    expect(A.s.lastAnnounce!.custom).toBe(want);
+    expect(publicView(A.s).announce.custom).toBe(want);
+    expect(customText("  The fog lifts. \n")).toBe("The fog lifts.");
+    A.ui.overlay = null; A.ui.annFormat = ""; A.ui.annCustom = "";
   });
 });

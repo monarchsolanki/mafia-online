@@ -4,7 +4,7 @@
 import E from "@/lib/engine/engine";
 import type { Game, NightStep } from "@/lib/engine/engine";
 import { SCRIPT } from "./phrases";
-import { CUSTOM_LIMIT, dawnWords, eyesClosed, nightFalls, type Announcement } from "./lines";
+import { customText, dawnWords, eyesClosed, nightFalls, type Announcement } from "./lines";
 
 const FACTION_ASK: Record<string, string> = { mafia: "Choose tonight’s victim.", vampire: "Choose who to bite." };
 
@@ -29,7 +29,7 @@ export function nightScript(s: Game): { key: string; who: string; wake: string; 
 export function announcementOf(s: Game, n: number, format: string, custom?: string): Announcement {
   const a = E.dawnAnnouncement(s, n); const told = s.lastAnnounce && s.lastAnnounce.n === n ? s.lastAnnounce : null;
   const showRole = format === "role" || format === "full", showCause = format === "cause" || format === "full";
-  return { day: n, custom: format === "custom" ? String(custom || "").slice(0, CUSTOM_LIMIT) : null,
+  return { day: n, custom: format === "custom" ? customText(custom) : null,
     deaths: a.deaths.map(d => ({ name: d.name, role: showRole && !d.cleaned ? d.role : null, hidden: showRole && !!d.cleaned, cause: showCause ? d.cause : null })),
     notes: a.notes, alive: told && typeof told.alive === "number" ? told.alive : null };
 }

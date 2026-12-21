@@ -17,13 +17,21 @@ export interface Announcement {
 
 /** The longest custom announcement read out, on both screens. */
 export const CUSTOM_LIMIT = 600;
+/** The Game Master's own words as every screen shows and reads them: trimmed, and cut at the limit. */
+export const customText = (raw: unknown): string => String(raw ?? "").trim().slice(0, CUSTOM_LIMIT).trimEnd();
+/** True when the Game Master wrote their own announcement, even an empty one. Then no screen lists the deaths. */
+export const ownWords = (a: { custom?: string | null } | null | undefined): boolean => !!a && typeof a.custom === "string";
+/** What a dawn scene shows: the Game Master's own words (perhaps none), or the deaths. Never both. */
+export function dawnScene(a: Announcement): { deaths: Announcement["deaths"]; custom: string | null } {
+  return ownWords(a) ? { deaths: [], custom: customText(a.custom) } : { deaths: a.deaths, custom: null };
+}
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
   "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen", "Twenty"];
 const count = (n: number) => WORDS[n] || String(n);
 
 export const LINES = {
-  firstNight: () => ["Night 1. Everyone, close your eyes.", "The first night falls. Night 1. Everyone, close your eyes.",
+  firstNight: () => ["Night 1 begins. Everyone, close your eyes.", "The first night falls. Night 1. Everyone, close your eyes.",
     "The town goes to sleep for the first time. Night 1. Close your eyes."],
   night: (n: number) => [`Night ${n}. Everyone, close your eyes.`, `The town goes quiet. Night ${n}. Close your eyes.`,
     `Night ${n} falls. Everyone, close your eyes.`, `The streets are empty. Night ${n}. Close your eyes.`],
@@ -56,7 +64,7 @@ export const eyesClosed = (game: string, night: number) => pick(game, "eyes", ni
 /** The dawn announcement as spoken words. */
 export function dawnWords(game: string, a: Announcement): string {
   const head = pick(game, "wake", a.day, LINES.wake(a.day));
-  if (a.custom !== null && a.custom !== undefined) { const own = String(a.custom).slice(0, CUSTOM_LIMIT).trim(); return own ? `${head} ${own}` : head; }
+  if (ownWords(a)) { const own = customText(a.custom); return own ? `${head} ${own}` : head; }
   const notes = a.notes && a.notes.length ? " " + a.notes.join(" ") : "";
   if (!a.deaths.length) return `${head} ${pick(game, "quiet", a.day, LINES.quiet())}${notes}`;
   const k = a.deaths.length;

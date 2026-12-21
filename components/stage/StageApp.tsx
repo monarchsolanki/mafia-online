@@ -18,7 +18,7 @@ import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
-import { dawnWords, decided, gameOver, nightFalls, voteOpens } from "@/lib/client/lines";
+import { dawnWords, decided, gameOver, nightFalls, ownWords, voteOpens } from "@/lib/client/lines";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -178,6 +178,22 @@ function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (sce
   );
 }
 
+/** The morning news on the TV: the Game Master's own words, or the deaths, and the day's notes. */
+export function TvNews({ pv, photos, big }: { pv: any; photos: Photos; big: boolean }) {
+  const a = pv.announce; if (!a) return null;
+  const own = ownWords(a); const notes: string[] = (a.notes || []).concat(pv.notes || []);
+  if (own && !a.custom && !notes.length) return null; // the Game Master tells the news themselves
+  const shown = own ? [] : a.deaths.filter((d: any) => d.role || d.hidden);
+  return (
+    <div className="tv-news">
+      <h2 className="tv-label">This morning</h2>
+      {own ? (a.custom ? <p className="tv-line">{a.custom}</p> : null) : !a.deaths.length ? <p className="tv-line">Everyone survived the night.</p>
+        : shown.length === a.deaths.length ? <div className="tv-cards">{a.deaths.map((d: any) => <Card key={d.name} art={d.art} name={d.name} role={d.hidden ? null : d.role} line={d.cause} photos={photos} size={a.deaths.length > 3 || !big ? "md" : "lg"} />)}</div>
+        : a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>)}
+      {notes.map((n: string, i: number) => <p key={i} className="tv-note">{n}</p>)}
+    </div>
+  );
+}
 function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photos; big: boolean }) {
   const join = `${location.origin}/play?room=${T.code}`;
   if (pv.phase === "night") return (
@@ -188,17 +204,8 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
     </section>
   );
   if (pv.phase === "day") {
-    const a = pv.announce; const v = pv.vote;
-    const shown = a && !a.custom ? a.deaths.filter((d: any) => d.role || d.hidden) : [];
-    const news = a ? (
-      <div className="tv-news">
-        <h2 className="tv-label">This morning</h2>
-        {a.custom ? <p className="tv-line">{a.custom}</p> : !a.deaths.length ? <p className="tv-line">Everyone survived the night.</p>
-          : shown.length === a.deaths.length ? <div className="tv-cards">{a.deaths.map((d: any) => <Card key={d.name} art={d.art} name={d.name} role={d.hidden ? null : d.role} line={d.cause} photos={photos} size={a.deaths.length > 3 || !big ? "md" : "lg"} />)}</div>
-          : a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>)}
-        {(a.notes || []).concat(pv.notes || []).map((n: string, i: number) => <p key={i} className="tv-note">{n}</p>)}
-      </div>
-    ) : null;
+    const v = pv.vote;
+    const news = <TvNews pv={pv} photos={photos} big={big} />;
     // the ballots have been shown; the Game Master is about to carry out the result
     if (v && pv.voteReveal && pv.voteReveal.round === v.round && !pv.voteResult) return (
       <section key={"in" + pv.voteReveal.key}>

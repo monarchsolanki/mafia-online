@@ -7,7 +7,7 @@ import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, con
 import { Sound } from "./sound";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, closeLine, dawnLine } from "./script";
-import { decided } from "./lines";
+import { customText, decided } from "./lines";
 import { Cloud } from "./cloud";
 import { sheetPath } from "./rolesheet";
 import { replayTvOf, sceneNightOf, willReader } from "./online";
@@ -453,9 +453,10 @@ export function showRoleNews(key: string) {
 export function defaultFormat() { const c = A.s.config; return c.revealOnDeath && c.showCause ? "full" : c.revealOnDeath ? "role" : c.showCause ? "cause" : "name"; }
 export function startDay() {
   const N = A.s.night; const fmt = A.ui.annFormat || defaultFormat();
-  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom: A.ui.annCustom, alive: s.players.filter(p => p.alive).length }; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: fmt }; })) return;
-  A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom: A.ui.annCustom }; top0(); emit();
-  narrate(dawnLine(A.s, N, fmt, A.ui.annCustom));
+  const custom = fmt === "custom" ? customText(A.ui.annCustom) : undefined; // the same words on this phone, in the save and on the TV
+  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom, alive: s.players.filter(p => p.alive).length }; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: fmt }; })) return;
+  A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom }; top0(); emit();
+  narrate(dawnLine(A.s, N, fmt, custom));
 }
 
 /* ---------- day ---------- */
