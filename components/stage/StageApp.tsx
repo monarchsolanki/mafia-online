@@ -14,6 +14,8 @@ import { Voice } from "@/lib/client/voice";
 import { RoleArt } from "@/components/roles/RoleArt";
 import { TvCanvas, Shrink, useFit, useWakeLock } from "./TvFit";
 import { TvReplay } from "./TvReplay";
+import { TvWills, tvWills } from "./TvWills";
+import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
 
@@ -22,6 +24,7 @@ const T = {
   v: 0, code: "", key: "", data: null as any, err: "", gone: false,
   sound: true, voice: false, full: false,
   seen: new Set<string>(), // vote reveals already played on this screen
+  wills: [] as ShownWill[],
   bt: null as null | { key: string; end: number }, lw: null as null | { key: string; end: number },
   last: "", sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null, pollT: null as ReturnType<typeof setInterval> | null,
 };
@@ -64,6 +67,7 @@ function cue(pv: any) {
 async function load() {
   try {
     const j = await api("stage", T.key ? { code: T.code, key: T.key } : { code: T.code });
+    T.wills = tvWills(j.publicView || {}, T.data?.publicView, T.wills);
     T.data = j; T.err = ""; const pv = j.publicView || {}; const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0;
     if (pv.vote && typeof pv.vote.left === "number") { if (!T.bt || T.bt.key !== pv.vote.key) T.bt = { key: pv.vote.key, end: Date.now() + Math.max(0, pv.vote.left - age) }; } else T.bt = null;
     if (pv.lastWords) { const k = `${pv.lastWords.target}|${pv.lastWords.endsAt}`; if (!T.lw || T.lw.key !== k) T.lw = { key: k, end: Date.now() + Math.max(0, (typeof pv.lastWords.left === "number" ? pv.lastWords.left : pv.lastWords.total * 1000) - age) }; } else T.lw = null;
@@ -305,6 +309,7 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
     return <TvCanvas fit={fit} className="tv tv-drama"><RevealOnce key={k} r={pv.voteReveal} onDone={done} /></TvCanvas>;
   }
   const ended = pv.phase === "ended" && pv.result; // the final reveal takes the whole width
+  const wills = T.wills;
   const layout = (scene: React.ReactNode) => (
     <TvCanvas fit={fit} className="shell tv">
       <header className="tv-top">
@@ -320,6 +325,8 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
         <Shrink on={big} className="tv-stage" origin={ended ? "top center" : "top left"}>{scene}{T.err && <p className="tv-note">{T.err}</p>}</Shrink>
         {!ended && <Shrink on={big} className="tv-sidebox"><Side pv={pv} seats={seats} photos={photos} /></Shrink>}
       </main>
+      {wills.length ? <TvWills key={JSON.stringify([pv.game, wills.map(w => [w.seat, w.life])])}
+        wills={wills} players={pv.players} big={big} /> : null}
     </TvCanvas>
   );
   return ended

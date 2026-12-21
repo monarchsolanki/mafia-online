@@ -6,7 +6,9 @@ import type { NightStep } from "@/lib/engine/engine";
 import { playedHistory } from "@/lib/client/history";
 import { endRivalry } from "@/lib/client/rivalries";
 import { A, emit, undo, P, role, plural, fmtDur, teamName, toast } from "@/lib/client/store";
-import { Online, phoneMode, replayTvOf } from "@/lib/client/online";
+import { Online, phoneMode, replayTvOf, willReader } from "@/lib/client/online";
+import { WillReview } from "./WillReview";
+import { ShownWills } from "@/components/ui/ShownWills";
 import * as act from "@/lib/client/actions";
 import { Icon } from "@/components/ui/Icon";
 import { StoryShare } from "@/components/fx/StoryShare";
@@ -507,8 +509,10 @@ function Ended() {
       <h1 className="mega phase-title">{r.factionName} {r.faction === "draw" || r.faction.startsWith("solo:") ? "wins" : "win"}.</h1>
       <p className="lead" style={{ marginTop: 16 }}>{r.reason}</p>
     </section>
+    <WillReview game={s} review={willReader.current()} onDecide={act.decideWill} />
     {rivalry && <p className="note"><Icon name="users" size="sm" /><span>{rivalry}</span></p>}
     <Rate />
+    <ShownWills wills={E.shownWills(s)} players={s.players} />
     {story && <StoryShare story={story} onToast={toast} />}
     <ReplaySteps steps={E.replay(s)}>
       <SceneNight s={s} story={story} />
@@ -561,8 +565,10 @@ export function Game() {
   return (<>
     {hero}
     <Banners />
+    <WillReview game={s} review={willReader.current()} onDecide={act.decideWill} />
     <Prompts />
     {s.phase === "night" ? <NightConsole /> : s.phase === "dawn" ? <Dawn /> : s.phase === "day" ? <Day /> : null}
+    <ShownWills wills={E.shownWills(s)} players={s.players} />
     {s.phase === "night" ? (
       <details className="section nroles">
         <summary><span><Icon name="eye" size="sm" />Everyone’s role</span><Icon name="chev" size="sm" /></summary>

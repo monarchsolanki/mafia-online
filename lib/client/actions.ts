@@ -2,14 +2,14 @@
 // Everything the Game Master can do. Each function is the old app's handler, unchanged in behaviour.
 import E from "@/lib/engine/engine";
 import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from "./history";
-import type { Game, NightStep } from "@/lib/engine/engine";
+import type { Game, NightStep, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
 import { Cloud } from "./cloud";
 import { sheetPath } from "./rolesheet";
-import { replayTvOf, sceneNightOf } from "./online";
+import { replayTvOf, sceneNightOf, willReader } from "./online";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -458,6 +458,11 @@ export function startDay() {
 }
 
 /* ---------- day ---------- */
+// The decision belongs to the death. Undoing the announcement must undo both.
+export function decideWill(key: WillKey, body: string | null) {
+  if (!willReader.decide(key, body)) return;
+  save(); emit();
+}
 export function timerToggle() {
   const mins = A.s.config.dayTimer; if (!mins) return;
   const t = A.ui.timer || (A.ui.timer = { running: false, left: mins * 60000, endAt: 0, total: mins * 60000 });

@@ -19,6 +19,8 @@ import { haptic } from "@/lib/client/sound";
 import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
 import { Afterlife, AfterlifeScore } from "./Afterlife";
+import { WillEditor } from "./WillEditor";
+import { ShownWills } from "@/components/ui/ShownWills";
 import { forget as forgetGuesses } from "@/lib/client/guessPanel";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -532,6 +534,7 @@ function Ended({ r }: { r: any }) {
         <p className="lead" style={{ marginTop: 14 }}>{r.reason}</p>
       </section>
       <AfterlifeScore a={S.data && S.data.view.afterlife} />
+      <ShownWills wills={S.data.publicView.wills} players={S.data.publicView.players} />
       <Awards awards={r.awards} />
       {r.story && <StoryShare story={r.story} onToast={toast} />}
       <WatchNight scene={r.scene} story={r.story} />
@@ -587,6 +590,7 @@ function PlayScreen() {
   if (!S.data) return <section style={{ marginTop: "20vh" }}><p className="lead">Connecting…</p><Err /></section>;
   const pv = S.data.publicView || {}; const me = S.data.view; const ph = pv.phase || "setup";
   if (ph === "ended" && pv.result) return <><Err /><Ended r={pv.result} /><Leave /></>;
+  const who = auth();
   const night = me.night && me.night.steps && me.night.steps.length ? me.night : null;
   return (
     <>
@@ -610,8 +614,11 @@ function PlayScreen() {
         <Guesses />
         <Morning pv={pv} />
       </>}
+      <ShownWills wills={pv.wills} players={pv.players} />
       {me.chat && <Chat />}
       <Secrets />
+      <WillEditor key={who.token} room={who.code} seat={who.seat} view={me.will} will={S.data.will}
+        save={edit => api("will", { method: "POST", body: { ...who, ...edit } })} refresh={() => load()} />
       <Players pv={pv} />
       <Possible pv={pv} />
       {ph !== "setup" && <PinCard />}
@@ -681,11 +688,14 @@ export default function PlayerApp() {
   }, [theAct]);
 
   const lw = S.stage === "play" && S.data && S.data.publicView && S.data.publicView.lastWords;
-  if (lw) return <><LastWords name={lw.name} endsAt={S.lw ? S.lw.end : lw.endsAt} total={lw.total} me={lw.target === S.data.view.id} /><Toast /></>;
-  if (S.stage === "play" && S.data && S.scene) return <><SceneStage /><Toast /></>;
-  if (S.stage === "play" && S.data && S.reveal) return <><RevealStage /><Toast /></>;
-  return (
-    <div className="shell player">
+  const overlay = lw ? <LastWords name={lw.name} endsAt={S.lw ? S.lw.end : lw.endsAt} total={lw.total} me={lw.target === S.data.view.id} />
+    : S.stage === "play" && S.data && S.scene ? <SceneStage />
+    : S.stage === "play" && S.data && S.reveal ? <RevealStage /> : null;
+  // Keep a living player's editor mounted. A full-screen announcement or
+  // role reveal must not cancel a pending autosave or discard an offline edit.
+  if (overlay && !S.data.view.will) return <>{overlay}<Toast /></>;
+  return (<>
+    <div className="shell player" style={overlay ? { display: "none" } : undefined}>
       <header className="topbar" style={{ position: "static" }}>
         {S.stage === "pick" ? <button className="iconbtn" onClick={() => goBack()} aria-label="Back"><Icon name="back" /></button> : null}
         <span className="wordmark" style={{ flex: 1, paddingLeft: S.stage === "pick" ? 4 : 0 }}>Omertà</span>
@@ -694,7 +704,8 @@ export default function PlayerApp() {
       <main className="page no-tabs" id="main">
         {S.stage === "join" ? <JoinScreen /> : S.stage === "pick" ? <PickScreen /> : S.stage === "play" ? <PlayScreen /> : <p className="lead" style={{ marginTop: "20vh" }}>Loading…</p>}
       </main>
-      <Toast />
     </div>
-  );
+    {overlay}
+    <Toast />
+  </>);
 }

@@ -57,7 +57,10 @@ export interface Player {
 }
 
 export interface GameEvent { t: number; ph: string; type: string; text: string; secret?: boolean; to?: string }
-export interface Death { id: string; ph: string; cause: string; killers: string[]; role: string; team: Team; publicRole: string | null; cleaned?: boolean; triggers: string[]; execution?: boolean }
+export interface Death { id: string; ph: string; cause: string; killers: string[]; role: string; team: Team; publicRole: string | null; cleaned?: boolean; triggers: string[]; execution?: boolean; will?: string | null }
+export interface WillKey { game: string; seat: string; life: number }
+export interface WillView { game: string; life: number; open: boolean; max: number }
+export interface ShownWill { seat: string; life: number; ph: string; body: string }
 /** A role named in a private answer. team and icon draw its picture (older saves may lack them). */
 export interface RoleRef { id: string; name: string; team?: string; icon?: string }
 export interface Message { to: string; text: string; tag: string; about?: string; pointed?: string; roles?: RoleRef[]; subject?: string;
@@ -307,5 +310,10 @@ declare const Engine: {
   restartGame(s: Game, mode: "same" | "reshuffle" | "setup", history?: ReadonlyMap<string, readonly string[]>): Game;
   describeAction(s: Game, a: Action): string;
   previewResult(s: Game, act: Action): { messages: string[]; about: string | null; pointed: string | null; roles: RoleRef[] | null; subject: string | null; exact: "is" | "was" | null; note: string | null; blocked: string | null };
+  willView(s: Game, seat: string): WillView | null;
+  pendingWills(s: Game): WillKey[];
+  decideWill(s: Game, key: WillKey, body: string | null): boolean;
+  shownWills(s: Game): ShownWill[];
+  readonly WILL_LIMIT: number;
 };
 export default Engine;

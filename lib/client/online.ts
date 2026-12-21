@@ -3,7 +3,8 @@
 import { createClient, type SupabaseClient, type RealtimeChannel } from "@supabase/supabase-js";
 import E from "@/lib/engine/engine";
 import { voteMatrix } from "./matrix";
-import type { Game, Player } from "@/lib/engine/engine";
+import type { Game, Player, WillKey } from "@/lib/engine/engine";
+import { createWillReader } from "./willReader";
 import { A, LS, emit, save, toast } from "./store";
 import { sheetPath } from "./rolesheet";
 import { fitPublicView } from "./publicFit";
@@ -75,6 +76,8 @@ export function publicView(s: Game): any {
     roles: s.players.map(p => ({ name: p.name, role: E.getRole(s, p.roleId).name, team: E.teamLabel(p), alive: p.alive, drunk: !!p.meta.drunk, art: artOf(s, p.roleId) })), story: E.story(s), awards: E.awards(s), matrix: voteMatrix(s, true),
     replay: E.replay(s), replayTv: replayTvOf(s), scene: (n => (n ? E.nightScene(s, n) : null))(sceneNightOf(s)) };
   pv.game = s.id; // a rematch gets a new id, so nothing a phone kept from the last game matches
+  const wills = E.shownWills(s);
+  if (wills.length) pv.wills = wills;
   // A long game's results can outgrow the room's limit: trim the copy that phones and the TV get, and say so there.
   // The host's own end screen reads the game directly, so it keeps every detail.
   return fitPublicView(pv);
@@ -190,13 +193,17 @@ export function afterlifeView(s: Game, p: Player): any {
   return { game: s.id, life, open: true, mafia, choices };
 }
 /** Everything one sync sends. `features` says which newer tables the room has (its `config` answer). */
-export function onlinePayload(s: Game, features: { afterlife?: boolean } = {}) {
+export function onlinePayload(s: Game, features: { afterlife?: boolean; wills?: boolean } = {}) {
   const views: Record<string, any> = {};
   for (const p of s.players) {
     views[p.id] = playerView(s, p);
     const a = features.afterlife ? afterlifeView(s, p) : null; if (a) views[p.id].afterlife = a;
+    const will = features.wills ? E.willView(s, p.id) : null;
+    if (will) views[p.id].will = will;
   }
-  return { seats: s.players.map(p => ({ id: p.id, name: p.name })), views, publicView: publicView(s) };
+  const pending = features.wills ? E.pendingWills(s) : [];
+  return { seats: s.players.map(p => ({ id: p.id, name: p.name })), views, publicView: publicView(s),
+    ...(pending.length ? { willDeaths: pending } : {}) };
 }
 // One key per ballot: each round of a vote, and each trial of the day, so a phone never carries an old ballot into a new one.
 const ballotKey = (s: Game) => `D${s.day}R${s.dayState!.round}${s.dayState!.trial ? "T" + (s.dayState!.trials || 1) : ""}`;
@@ -219,13 +226,27 @@ export const Online = {
     const r = this.room; if (!r) throw new Error("Open an online room first.");
     return `${location.origin}/stage?room=${r.code}`;
   },
-  async api(action: string, body?: Record<string, unknown>) {
+  async api(action: string, body?: Record<string, unknown>, signal?: AbortSignal) {
     let r: Response;
-    try { r = await fetch("/api/room?action=" + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body || {})) }); }
+    try { r = await fetch("/api/room?action=" + action, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action }, body || {})) }); }
     catch { throw Object.assign(new Error("No connection to the server. Check the internet and try again."), { status: 0 }); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || `The server did not answer properly (HTTP ${r.status}). Tap “Check connection”.`), { status: r.status });
     return j;
+  },
+  // Limit the entire request, including reading its body. Abort the fetch
+  // when possible, but release the queue even if the browser ignores abort.
+  async pushRequest(action: "sync" | "closeGuesses" | "openGuesses" | "readWill", body: Record<string, unknown>) {
+    const controller = typeof AbortController === "undefined" ? null : new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Object.assign(new Error("The room took too long to respond. Trying again."), { status: 0 }));
+        controller?.abort();
+      }, 15_000);
+    });
+    try { return await Promise.race([this.api(action, body, controller?.signal), timeout]); }
+    finally { clearTimeout(timer); }
   },
   async diagnose(): Promise<Diag> {
     try { const r = await fetch("/api/room?action=diagnose", { cache: "no-store" }); const j = await r.json(); if (r.ok && Array.isArray(j.steps)) return j; }
@@ -267,14 +288,9 @@ export const Online = {
   },
   disconnect() { if (this.pollT) clearInterval(this.pollT); if (this.ch && this.sb) { try { this.sb.removeChannel(this.ch); } catch { /* gone */ } } this.ch = null; },
   schedule() { if (!this.room) return; if (this.pushT) clearTimeout(this.pushT); this.pushT = setTimeout(() => this.push(), 250); },
-  features(): { afterlife: boolean } { const f = this.cfg && this.cfg.features; return { afterlife: !!(f && f.afterlife) }; },
+  features() { return { afterlife: !!this.cfg?.features?.afterlife, wills: !!this.cfg?.features?.wills }; },
   settling: Promise.resolve() as Promise<void>,
-  /** Before an ended game reaches any phone or the TV, close the afterlife's guesses and score them; if the end is undone,
-   *  open them again. One at a time, each for the game as it is when its turn comes. */
-  settleGuesses(): Promise<void> {
-    const run = this.settling.catch(() => {}).then(() => this.settleOnce());
-    this.settling = run; return run;
-  },
+  /** Close and score the guesses before announcing the end, or reopen them on undo. */
   async settleOnce() {
     for (let i = 0; i < 3; i++) {
       const s = A.s, room = this.room; if (!room || !this.features().afterlife) return;
@@ -283,11 +299,11 @@ export const Online = {
       if (scored && (room.closed !== s.id || !s.afterlife)) {
         // noted before asking, and kept through a reload: if the answer is lost, an undo still knows to open them again
         room.closed = s.id; LS.set(OKEY, room);
-        const j = await this.api("closeGuesses", auth);
+        const j = await this.pushRequest("closeGuesses", auth);
         // set directly, not through cmd: undo never holds the guesses, and the game keeps only the scores
         if (A.s === s) { s.afterlife = { scores: j.missing ? {} : E.afterlifeScores(s, j.guesses || []) }; save(); emit(); }
       } else if (!scored && room.closed === s.id) {
-        await this.api("openGuesses", auth);
+        await this.pushRequest("openGuesses", auth);
         if (this.room) { this.room.closed = null; LS.set(OKEY, this.room); }
         if (A.s === s && s.afterlife) { delete s.afterlife; save(); emit(); }
       }
@@ -295,23 +311,69 @@ export const Online = {
     }
   },
   retryT: null as ReturnType<typeof setTimeout> | null,
+  retry() {
+    if (this.retryT) clearTimeout(this.retryT);
+    this.retryT = setTimeout(() => { this.retryT = null; this.push(); }, 4000);
+  },
+  async readWills(game: Game, keys: WillKey[]) {
+    const room = this.room;
+    if (!room) return;
+    for (const key of keys) {
+      if (A.s !== game || this.room !== room) return;
+      // Ask only for deaths this push has announced. A failed read isn't a
+      // decision, and a stale permission must never disconnect the whole room.
+      try {
+        const state = await willReader.read(key, k => this.pushRequest("readWill", { code: room.code, hostSecret: room.hostSecret, ...k }));
+        if (state === "empty") { save(); continue; }
+        if (state === "ready") emit();
+      } catch {
+        this.err = "Couldn’t read the will. Trying again.";
+        this.retry(); emit();
+      }
+      return;
+    }
+  },
   async push(force?: boolean) {
+    // Serialize announcements with their afterlife changes. An undo while a
+    // sync is in flight must send the restored view *after* that sync. A slow
+    // private read, on the other hand, must never hold up a new announcement.
+    const run = this.settling.then(() => this.syncOnce(force));
+    this.settling = run.then(() => {}, () => {});
+    const sent = await run;
+    if (sent && sent.room === this.room) await this.readWills(sent.game, sent.keys);
+  },
+  async syncOnce(force?: boolean) {
     if (!this.room) return;
+    const room = this.room;
     try {
-      try { await this.settleGuesses(); }
+      try { await this.settleOnce(); }
       catch (e: any) { // nothing goes out until the guesses are closed: try again shortly, as the host may be idle on the end screen
-        if (this.retryT) clearTimeout(this.retryT);
-        if (e.status !== 404 && e.status !== 403) this.retryT = setTimeout(() => { this.retryT = null; this.push(); }, 4000);
+        if (e.status !== 404 && e.status !== 403) this.retry();
         throw e;
       }
-      if (!this.room) return;
+      if (this.room !== room) return;
       // built inside the try: if the results can't be sent, the host sees why instead of the phones going quiet
-      const payload = onlinePayload(A.s, this.features()); const sig = JSON.stringify(payload);
-      if (!force && sig === this.lastSent) return;
-      await this.api("sync", Object.assign({ code: this.room.code, hostSecret: this.room.hostSecret, version: Date.now() }, payload));
-      this.lastSent = sig; if (this.err) { this.err = ""; emit(); }
-      if (this.ch) Promise.resolve(this.ch.send({ type: "broadcast", event: "update", payload: {} })).catch(() => {});
-    } catch (e: any) { this.err = e.message; if (e.status === 404 || e.status === 403) this.lost(); else emit(); }
+      const game = A.s;
+      const payload = onlinePayload(game, this.features()); const sig = JSON.stringify(payload);
+      if (force || sig !== this.lastSent) {
+        // The room may accept a push even if its acknowledgement gets lost.
+        this.lastSent = "";
+        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: Date.now(), ...payload });
+        if (this.room !== room) return;
+        this.lastSent = sig;
+        if (this.ch) Promise.resolve(this.ch.send({ type: "broadcast", event: "update", payload: {} })).catch(() => {});
+      }
+      if (this.err) { this.err = ""; emit(); }
+      if (payload.willDeaths) return { room, game, keys: payload.willDeaths };
+    } catch (e: any) {
+      if (this.room !== room) return;
+      this.err = e.message;
+      if (e.status === 404 || e.status === 403) this.lost();
+      else {
+        if (e.status === 0 || (this.features().wills && A.s.config.wills && (!e.status || e.status >= 500))) this.retry();
+        emit();
+      }
+    }
   },
   async refresh() {
     if (!this.room) return;
@@ -325,11 +387,21 @@ export const Online = {
       if (changed) { save(); emit(); } else if (hadErr || before !== JSON.stringify([j.seats, j.night, j.chat])) emit();
     } catch (e: any) { this.err = e.message; if (e.status === 404 || e.status === 403) this.lost(); }
   },
-  lost() { this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; toast("The online room has closed. Host a new one to reconnect the phones."); emit(); },
-  async resetSeat(id: string) { try { await this.api("resetSeat", { code: this.room!.code, hostSecret: this.room!.hostSecret, seatId: id }); await this.refresh(); toast("Seat reset — that player can join again."); } catch (e: any) { toast(e.message); } },
-  async close() { try { await this.api("close", { code: this.room!.code, hostSecret: this.room!.hostSecret }); } catch { /* already gone */ } this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; emit(); },
+  lost() { willReader.clear(); this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; toast("The online room has closed. Host a new one to reconnect the phones."); emit(); },
+  async resetSeat(id: string) {
+    try {
+      await this.api("resetSeat", { code: this.room!.code, hostSecret: this.room!.hostSecret, seatId: id });
+      willReader.clear(id);
+      if (this.features().wills && A.s.config.wills) this.schedule();
+      await this.refresh(); toast("Seat reset — that player can join again.");
+    } catch (e: any) { toast(e.message); }
+  },
+  async close() { try { await this.api("close", { code: this.room!.code, hostSecret: this.room!.hostSecret }); } catch { /* already gone */ } willReader.clear(); this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; emit(); },
   joined(): number { return A.s.players.filter(p => (this.status.seats.find(x => x.id === p.id) || { claimed: false }).claimed).length; },
 };
+
+export const willReader = createWillReader(() =>
+  Online.room && Online.features().wills ? { game: A.s, room: Online.room.code } : null);
 
 /** Night choices sent from phones become recorded actions, checked again against the rules engine.
  *  Each phone change is applied once, so the Game Master can still overrule it on this phone. */
