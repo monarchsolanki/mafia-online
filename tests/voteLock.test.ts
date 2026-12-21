@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { afterEach, describe, expect, test, vi } from "vitest";
 import Engine from "@/lib/engine/engine";
-import { A, undo } from "@/lib/client/store";
+import { A, undo, migrate } from "@/lib/client/store";
 import { Online, publicView, voteKey } from "@/lib/client/online";
 import * as act from "@/lib/client/actions";
 import { memoryStore } from "@/lib/server/store";
@@ -261,7 +261,8 @@ function holdStatus() {
   return () => { release(); vi.spyOn(Online, "api").mockImplementation(real); };
 }
 /** The Game Master's phone reloads: the saved game comes back, and nothing on screen or in memory survives. */
-function reload() { A.s = JSON.parse(JSON.stringify(A.s)); A.ui.overlay = null; A.ui.sheet = null; Online.applied = {}; }
+/** A real reload: the saved game comes back through `migrate`, as `boot` does, with no overlay or sheet open. */
+function reload() { A.s = JSON.parse(JSON.stringify(A.s)); migrate(A.s); A.ui.overlay = null; A.ui.sheet = null; Online.applied = {}; }
 
 describe("a slow host poll", () => {
   test("a reply that lands after voting was closed and reopened changes nothing", async () => {
@@ -370,6 +371,15 @@ describe("after a reload with the result locked in", () => {
     expect(A.ui.overlay).toMatchObject({ type: "lastwords", target: P("Dev").id, endsAt: lw.endsAt });
     act.finishLastWords();
     expect(P("Dev").alive).toBe(false);
+  });
+  test("a countdown with no locked result is still cleared by a reload, so the phones are released", async () => {
+    const r = await connect();
+    act.voteOpen(); await r.sync();
+    act.execPick(P("Dev").id); const sheet: any = A.ui.sheet; A.ui.sheet = null; sheet.onOk();
+    expect(A.s.dayState!.lastWords).toBeTruthy();
+    expect(A.s.dayState!.locked).toBeFalsy();
+    reload();
+    expect(A.s.dayState!.lastWords).toBeUndefined();
   });
   test("cancelling the lock makes the ballot editable again, and undo still returns to an editable ballot", async () => {
     const r = await connect();
