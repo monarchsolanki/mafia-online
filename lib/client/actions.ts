@@ -6,7 +6,8 @@ import type { Game, NightStep, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
-import { wakeLine, sleepLine, openLine, dawnLine, CLOSE_LINE } from "./script";
+import { wakeLine, sleepLine, openLine, closeLine, dawnLine } from "./script";
+import { customText, decided } from "./lines";
 import { Cloud } from "./cloud";
 import { sheetPath } from "./rolesheet";
 import { replayTvOf, sceneNightOf, willReader } from "./online";
@@ -165,7 +166,7 @@ export function swapRole(from: string, to: string, src: "rec" | "pool") {
 export function toggleShareRoles() { A.s.config.shareRoles = !A.s.config.shareRoles; save(); emit(); }
 export function printScript() {
   const s = A.s; const steps = E.nightSteps(s);
-  printPage(`Night ${s.night} — the Game Master’s script`, [{ head: "Night falls", lines: [openLine(s)] }, ...steps.map(st => ({ head: st.type === "faction" ? (st.faction === "mafia" ? "Mafia" : "Vampires") : st.title, lines: [wakeLine(s, st), "(Wait for their choice.)", sleepLine(st)] })), { head: "Before dawn", lines: [CLOSE_LINE] }]);
+  printPage(`Night ${s.night} — the Game Master’s script`, [{ head: "Night falls", lines: [openLine(s)] }, ...steps.map(st => ({ head: st.type === "faction" ? (st.faction === "mafia" ? "Mafia" : "Vampires") : st.title, lines: [wakeLine(s, st), "(Wait for their choice.)", sleepLine(st)] })), { head: "Before dawn", lines: [closeLine(s)] }]);
 }
 export function setDecoys(n: number) { setupMut(s => { s.setup.decoys = n; }); }
 export function possibleText(): string {
@@ -263,7 +264,7 @@ export function openReveal(ids: string[], after?: () => void) { A.ui.overlay = {
 export function revealAll() { if (!A.s.setup.dealt) { toast("Deal the roles first."); return; } openReveal(A.s.players.map(p => p.id), () => { A.s.setup.revealed = true; save(); emit(); }); }
 function nightFalls() {
   Sound.night(); A.ui.overlay = { type: "cine", kind: "night", n: A.s.night };
-  const first = E.nightSteps(A.s)[0]; narrateStep(`${openLine(A.s)} ${first ? wakeLine(A.s, first) : CLOSE_LINE}`, first);
+  const first = E.nightSteps(A.s)[0]; narrateStep(`${openLine(A.s)} ${first ? wakeLine(A.s, first) : closeLine(A.s)}`, first);
 }
 /* ---------- the narrator ---------- */
 /** Read a line aloud when the narrator is on. */
@@ -340,7 +341,7 @@ function nightAdvance() {
   const steps = E.nightSteps(A.s); const prev = steps[A.ui.nightIdx]; let i = A.ui.nightIdx + 1;
   while (i < steps.length && stepState(steps[i])) i++;
   A.ui.nightIdx = i; A.ui.draft = null; emit(); top0();
-  narrateStep(`${prev ? sleepLine(prev) + " " : ""}${steps[i] ? wakeLine(A.s, steps[i]) : CLOSE_LINE}`, steps[i]);
+  narrateStep(`${prev ? sleepLine(prev) + " " : ""}${steps[i] ? wakeLine(A.s, steps[i]) : closeLine(A.s)}`, steps[i]);
 }
 export function initDraft(st: NightStep) {
   const s = A.s; const ex = s.actions.find(a => a.key === st.key);
@@ -452,9 +453,10 @@ export function showRoleNews(key: string) {
 export function defaultFormat() { const c = A.s.config; return c.revealOnDeath && c.showCause ? "full" : c.revealOnDeath ? "role" : c.showCause ? "cause" : "name"; }
 export function startDay() {
   const N = A.s.night; const fmt = A.ui.annFormat || defaultFormat();
-  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom: A.ui.annCustom }; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: fmt }; })) return;
-  A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom: A.ui.annCustom }; top0(); emit();
-  narrate(dawnLine(A.s, N, fmt, A.ui.annCustom));
+  const custom = fmt === "custom" ? customText(A.ui.annCustom) : undefined; // the same words on this phone, in the save and on the TV
+  if (!cmd(`Start Day ${N}`, s => { E.startDay(s); s.lastAnnounce = { n: N, format: fmt, custom, alive: s.players.filter(p => p.alive).length }; s.dawnFormats = { ...(s.dawnFormats || {}), [N]: fmt }; })) return;
+  A.ui.timer = null; Sound.day(); A.ui.overlay = { type: "announce", n: N, format: fmt, custom }; top0(); emit();
+  narrate(dawnLine(A.s, N, fmt, custom));
 }
 
 /* ---------- day ---------- */
@@ -488,9 +490,9 @@ function executionScene(targetId: string) {
   A.ui.overlay = { type: "execution", name: E.pname(s, targetId), spared: !!(r && r.spared), role: d ? d.publicRole : null, hidden: !!(d && s.config.revealOnDeath && d.cleaned), cause: r && r.spared ? null : "executed by the town",
     // an executed Jester wins and the game is already over: after the execution comes the end
     after: s.phase === "ended" ? () => { winScene(); emit(); } : undefined };
-  const ov = A.ui.overlay!; const nm = ov.name as string;
-  narrate(ov.spared ? `The town has decided. ${nm} was voted out — but survives. They are the Prince.`
-    : `The town has decided. ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
+  const ov = A.ui.overlay!; const nm = ov.name as string; const head = decided(s.id, s.day);
+  narrate(ov.spared ? `${head} ${nm} was voted out — but survives. They are the Prince.`
+    : `${head} ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
 }
 /* ---------- vote drama: the ballots one by one, then the accused's last words ---------- */
 /** Before an execution: a countdown for the accused to speak, on this phone and every player's phone. */

@@ -9,6 +9,8 @@ import { Hold } from "@/components/ui/Hold";
 import { RoleCard } from "@/components/fx/RoleCard";
 import { RoleAnswer, type Answer } from "@/components/fx/RoleAnswer";
 import { DeathScene } from "@/components/fx/DeathScene";
+import { announcementOf } from "@/lib/client/script";
+import { dawnScene } from "@/lib/client/lines";
 import { VoteReveal, LastWords } from "@/components/fx/VoteDrama";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -156,11 +158,10 @@ export function OverlayHost() {
   if (ov.type === "lastwords") return <LastWords name={E.pname(A.s, ov.target)} endsAt={ov.endsAt} total={ov.total} onDone={act.finishLastWords} doneLabel="Carry out the execution" onCancel={act.cancelLastWords} />;
   if (ov.type === "win") return <WinScene />;
   if (ov.type === "announce") {
-    const ann = E.dawnAnnouncement(A.s, ov.n); const f = ov.format;
-    const showRole = f === "role" || f === "full", showCause = f === "cause" || f === "full";
-    return <DeathScene heading={`Day ${ov.n}.`} sub={ann.deaths.length ? (ann.deaths.length === 1 ? "The town wakes to find one of its own gone." : "The town wakes to a terrible night.") : "The town wakes."}
-      deaths={f === "custom" ? [] : ann.deaths.map(d => ({ name: d.name, role: showRole && !d.cleaned ? d.role : null, hidden: showRole && !!d.cleaned, cause: showCause ? d.cause : null }))}
-      notes={ann.notes} custom={f === "custom" ? ov.custom || " " : null} sound={!!A.prefs.sound} onDone={act.closeOverlay} />;
+    // the same announcement the TV and the phones get, so this phone shows what the table sees
+    const ann = announcementOf(A.s, ov.n, ov.format, ov.custom); const sc = dawnScene(ann);
+    return <DeathScene heading={`Day ${ov.n}.`} sub={sc.custom === null && ann.deaths.length ? (ann.deaths.length === 1 ? "The town wakes to find one of its own gone." : "The town wakes to a terrible night.") : "The town wakes."}
+      deaths={sc.deaths} notes={ann.notes} custom={sc.custom} sound={!!A.prefs.sound} onDone={act.closeOverlay} />;
   }
   if (ov.type === "execution") {
     if (ov.spared) return <DeathScene heading="The town has decided." deaths={[]} custom={`${ov.name} was voted out — but survived. They are the Prince.`} sound={false} onDone={act.closeOverlay} />;

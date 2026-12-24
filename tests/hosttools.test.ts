@@ -4,6 +4,7 @@
 import { describe, test, expect } from "vitest";
 import Engine from "@/lib/engine/engine";
 import { wakeLine, sleepLine, openLine, nightScript, dawnLine } from "@/lib/client/script";
+import { LINES } from "@/lib/client/lines";
 
 const E: any = Engine;
 const NAMES = ["Aman", "Riya", "Kabir", "Dev", "Isha", "Neha", "Arjun", "Tara", "Zoya", "Om"];
@@ -118,7 +119,7 @@ describe("the narrator's script", () => {
     const s = game(["police", "doctor", "villager", "villager", "mafia", "godfather", "jester", "villager"]);
     const steps = E.nightSteps(s); const script = nightScript(s);
     expect(script.map(l => l.key)).toEqual(steps.map((st: any) => st.key));
-    expect(openLine(s)).toBe("Night 1. Everyone, close your eyes.");
+    expect(LINES.firstNight()).toContain(openLine(s));
     const maf = steps.find((st: any) => st.key === "mafia");
     expect(wakeLine(s, maf)).toBe("Mafia, wake up. Choose tonight’s victim.");
     expect(sleepLine(maf)).toBe("Mafia, go back to sleep.");
@@ -137,10 +138,16 @@ describe("the narrator's script", () => {
     const s0 = game(["police", "doctor", "villager", "villager", "mafia", "godfather", "jester", "villager"]);
     E.setAction(s0, { key: "mafia", actor: P(s0, "Isha").id, ab: "factionKill", targets: [P(s0, "Kabir").id], opts: {} });
     const s = E.resolveNight(s0);
-    expect(dawnLine(s, 1, "full")).toBe("Everyone, wake up. Day 1. The town wakes to find one of its own gone. Kabir was found dead — killed by the Mafia. They were the Villager.");
-    expect(dawnLine(s, 1, "name")).toBe("Everyone, wake up. Day 1. The town wakes to find one of its own gone. Kabir did not wake up.");
-    expect(dawnLine(s, 1, "custom", "A quiet night, they say.")).toBe("Everyone, wake up. Day 1. A quiet night, they say.");
+    const head = (line: string) => LINES.wake(1).find(w => line.startsWith(w + " "));
+    const full = dawnLine(s, 1, "full"), name = dawnLine(s, 1, "name");
+    expect(head(full)).toBeTruthy();
+    expect(full).toContain("Kabir was found dead — killed by the Mafia. They were the Villager.");
+    expect(name).toContain("Kabir did not wake up.");
+    expect(name).not.toContain("Villager");
+    expect(name).not.toContain("Mafia");
+    const own = dawnLine(s, 1, "custom", "A quiet night, they say.");
+    expect(own).toBe(`${head(own)} A quiet night, they say.`);
     const q = E.resolveNight(game(["police", "doctor", "villager", "villager", "mafia", "godfather", "jester", "villager"]));
-    expect(dawnLine(q, 1, "full")).toMatch(/nobody died last night\.$/);
+    expect(LINES.quiet().some(l => dawnLine(q, 1, "full").endsWith(l))).toBe(true);
   });
 });
