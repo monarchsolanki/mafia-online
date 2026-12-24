@@ -1,4 +1,5 @@
 "use client";
+import { townSpoken } from "@/lib/client/showdown";
 import { useEffect, useState } from "react";
 import E from "@/lib/engine/engine";
 import { A, P, role } from "@/lib/client/store";
@@ -154,7 +155,7 @@ export function OverlayHost() {
   if (ov.type === "reveal" || ov.type === "private") return <PrivateFlow ov={ov} />;
   if (ov.type === "result") return <ResultScreen ov={ov} />;
   if (ov.type === "cine") return <NightFalls n={ov.n} />;
-  if (ov.type === "votes") return <VoteReveal ballots={ov.ballots} outcome={ov.outcome} round={ov.round} onDone={act.finishVotes} />;
+  if (ov.type === "votes") return <VoteReveal pace={E.showdown(A.s) ? "showdown" : "normal"} ballots={ov.ballots} outcome={ov.outcome} round={ov.round} onDone={act.finishVotes} />;
   if (ov.type === "lastwords") return <LastWords name={E.pname(A.s, ov.target)} endsAt={ov.endsAt} total={ov.total} onDone={act.finishLastWords} doneLabel="Carry out the execution" onCancel={act.cancelLastWords} />;
   if (ov.type === "win") return <WinScene />;
   if (ov.type === "announce") {
@@ -166,7 +167,7 @@ export function OverlayHost() {
   if (ov.type === "execution") {
     if (ov.spared) return <DeathScene heading="The town has decided." deaths={[]} custom={`${ov.name} was voted out — but survived. They are the Prince.`} sound={false} onDone={act.closeOverlay} />;
     const showRole = !!A.s.config.revealOnDeath;
-    return <DeathScene heading="The town has decided." deaths={[{ name: ov.name, role: showRole ? ov.role : null, hidden: showRole && ov.hidden, cause: ov.cause }]} sound={!!A.prefs.sound} onDone={() => { act.closeOverlay(); Sound.tick(); }} />;
+    return <DeathScene heading={E.showdown(A.s) ? townSpoken : "The town has decided."} deaths={[{ name: ov.name, role: showRole ? ov.role : null, hidden: showRole && ov.hidden, cause: ov.cause }]} sound={!!A.prefs.sound} onDone={() => { act.closeOverlay(); Sound.tick(); }} />;
   }
   return null;
 }

@@ -108,6 +108,7 @@ export interface DayState { nominees: string[]; votes: Record<string, string>; o
     table?: { id: string; alive: boolean; role: string | null }[] }; lastWords?: { target: string; endsAt: number; total: number };
   trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number;
   /** Set while the Game Master's phone reveals a locked-in result: no vote may change. */ locked?: boolean;
+  /** Public count at opening, or zero for an ordinary vote. */ showdown?: number;
   /** The Game Master's tie-break for the locked-in result, if they made one. */ lockChoice?: string | null;
   /** Counts the ballots opened today, so each one has its own key. */ ballot?: number }
 
@@ -326,6 +327,7 @@ declare const Engine: {
   shownWills(s: Game): ShownWill[];
   lockVote(s: Game, choice?: string | null): Game;
   unlockVote(s: Game): Game;
+  showdown(s: Game): number;
   readonly WILL_LIMIT: number;
   exposedRole(s: Game, p: Player): string | null;
 };

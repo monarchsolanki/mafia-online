@@ -4,14 +4,14 @@ export type RevealPace = "normal" | "showdown";
 export type RevealPhase = "counting" | "pause" | "result";
 
 type TvVote = {
-  phase: string; game?: string; voteReveal?: { key: string; round: number };
+  phase: string; game?: string; showdown?: number; voteReveal?: { key: string; round: number };
   vote?: { round: number }; lastWords?: unknown;
 };
 
 /** Only a different game or reveal restarts the TV clock. Old votes can linger into a revote. */
 export function tvRevealKey(pv: TvVote): string | null {
   const r = pv.voteReveal;
-  if (!r || pv.phase !== "day" || (pv.vote && pv.vote.round !== r.round)) return null;
+  if (!r || (pv.phase !== "day" && !(pv.phase === "ended" && pv.showdown)) || (pv.vote && pv.vote.round !== r.round)) return null;
   return JSON.stringify([pv.game, r.key]);
 }
 

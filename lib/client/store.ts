@@ -71,6 +71,7 @@ export function migrate(s: Game) {
   // words, so "Carry on" picks them up where they were and the execution announced is the one carried out.
   if (s.dayState && s.dayState.lastWords && !(s.dayState.open && s.dayState.locked)) delete s.dayState.lastWords;
   s.setup.disabled = A.prefs.disabled.slice();
+  if (s.config.showdown === undefined) s.config.showdown = true;
   if (s.config.fairDeal === undefined) s.config.fairDeal = true;
   if (s.config.brain === undefined) s.config.brain = true; // games saved before the game brain get it on
   if (s.config.afterlife === undefined) s.config.afterlife = true; // games saved before the afterlife get it on, as new games do
@@ -155,6 +156,7 @@ export function actOf(s: Game | null, view: View): string {
   }
   if (s.phase === "night" || s.phase === "reveal-done") return "night";
   if (s.phase === "dawn") return "dawn";
+  if (s.phase === "day" && E.showdown(s)) return "showdown";
   if (s.phase === "day") return s.dayState && s.dayState.open ? "vote" : "day";
   return "dusk";
 }

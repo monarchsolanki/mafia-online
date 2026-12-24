@@ -45,6 +45,7 @@ export const LINES = {
   trial: (name: string) => [`${name} is on trial. Vote on your phones.`, `${name} is on trial. Guilty or innocent? Vote on your phones.`,
     `${name} stands accused. Vote on your phones.`],
   decided: () => ["The town has decided.", "The votes are in.", "It’s decided."],
+  showdown: (n: number) => [`${count(n)} ${n === 1 ? "player" : "players"} left. This vote could decide everything.`],
   over: () => ["The game is over.", "That’s the end of the game.", "It’s over."],
 };
 
@@ -78,3 +79,4 @@ export const voteOpens = (game: string, day: number, trialName: string | null) =
   trialName ? pick(game, "trial", day, LINES.trial(trialName)) : pick(game, "vote", day, LINES.vote());
 export const decided = (game: string, day: number) => pick(game, "decided", day, LINES.decided());
 export const gameOver = (game: string) => pick(game, "over", 0, LINES.over());
+export const showdownLine = (n: number) => LINES.showdown(n)[0];
