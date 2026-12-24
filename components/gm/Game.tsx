@@ -19,6 +19,7 @@ import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
 import { BrainCard } from "./Brain";
+import { CUSTOM_LIMIT } from "@/lib/client/lines";
 import { andList } from "@/lib/client/brain";
 import { Picker } from "@/components/ui/Picker";
 import { PlayerTile, StatsStrip } from "./Players";
@@ -340,7 +341,7 @@ function Dawn() {
       <h2 className="title">The announcement</h2>
       <p className="small muted" style={{ marginTop: 4 }}>Choose what the table hears. The announcement screen shows nothing else.</p>
       <div className="targets compact" role="group" aria-label="Announcement format" style={{ marginTop: 12 }}>{[["name", "Names only"], ["role", "Names and roles"], ["cause", "Names and causes"], ["full", "Roles and causes"], ["custom", "Write my own"]].map(([k, l]) => <button key={k} className="tgt" onClick={() => { A.ui.annFormat = k; emit(); }} aria-pressed={fmt === k}><span className="nm">{l}</span></button>)}</div>
-      {fmt === "custom" && <label className="field" style={{ marginTop: 12 }}><span>Your announcement</span><textarea value={A.ui.annCustom} onChange={e => { A.ui.annCustom = e.target.value; emit(); }} placeholder="The town wakes to find…" /></label>}
+      {fmt === "custom" && <label className="field" style={{ marginTop: 12 }}><span>Your announcement</span><textarea value={A.ui.annCustom} maxLength={CUSTOM_LIMIT} onChange={e => { A.ui.annCustom = e.target.value; emit(); }} placeholder="The town wakes to find…" /></label>}
     </section>
     <BrainCard />
     <Dock><button className="btn block primary" onClick={act.startDay} disabled={!!s.pending.length}><Icon name="sun" />Announce and start Day {N}</button>{s.pending.length > 0 && <p className="tiny muted" style={{ textAlign: "center", marginTop: 6 }}>Resolve the prompt above first.</p>}</Dock>
@@ -427,6 +428,7 @@ function Execution() {
     <section>
       <div className="spread"><h2 className="title">{acc ? `${nm(acc)} is on trial` : "Phones are voting"}{ds.round > 1 ? ` · round ${ds.round}` : ""}</h2><span className="chip num">{t.cast} of {t.totalW} in</span></div>
       {ds.ballotEndsAt ? <BallotClock endsAt={ds.ballotEndsAt} /> : null}
+      {ds.locked && <p className="note" style={{ marginTop: 12 }}><Icon name="gavel" size="sm" /><span><b>Locked in: {ds.reveal ? ds.reveal.outcome : act.voteOutcome(s, ds.lockChoice)}</b> The votes can’t change. Carry it out, or cancel the lock to change them.</span></p>}
       <MayorNote /><GhostNote />
       <div className="stack" style={{ marginTop: 16, gap: 10 }}>
         {(shown.length ? shown : opts.slice(0, 3)).map(o => (
@@ -436,6 +438,7 @@ function Execution() {
             <b className="num" style={{ textAlign: "right" }}>{t.totals[o] || 0}</b>
           </div>))}
       </div>
+      {ds.locked ? <div className="row" style={{ marginTop: 16 }}><button className="btn primary" onClick={act.resumeVote}><Icon name="gavel" />Carry on</button><button className="btn ghost" onClick={act.cancelLock}>Cancel the lock</button></div> : <>
       <p className="subtitle" style={{ marginTop: 16 }}>{preview}</p>
       <div className="row" style={{ marginTop: 14 }}><button className="btn primary" onClick={act.voteConfirm}><Icon name="gavel" />{acc ? "Lock in the verdict" : "Lock in the result"}</button><button className="btn ghost" onClick={act.voteClose}>{acc ? "Call off the trial" : "Close voting"}</button></div>
       {acc && <div style={{ marginTop: 20 }}><h3 className="label">Or by a show of hands</h3><div className="row" style={{ marginTop: 8 }}><button className="btn sm danger" onClick={() => act.trialVerdict("guilty")}>Guilty</button><button className="btn sm" onClick={() => act.trialVerdict("innocent")}>Innocent</button></div></div>}
@@ -443,6 +446,7 @@ function Execution() {
         {noPhone.map(p => <Picker key={p.id} label={`${p.name}${p.alive ? "" : " · ghost vote"}${E.voteWeight(s, p) > 1 ? ` · ${E.voteWeight(s, p)}×` : ""}`} value={ds.votes[p.id] || ""} placeholder="No vote yet" clearable layout={acc ? "list" : "grid"} options={opts.map(o => ({ id: o, name: nm(o) }))} onPick={v => act.voteManual(p.id, v)} />)}
       </div>}
       {!acc && <><p className="small muted" style={{ marginTop: 20 }}>Or tap a player to execute them now:</p>{pick}</>}
+      </>}
     </section>
   );
 }

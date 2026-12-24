@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import E, { type Game } from "@/lib/engine/engine";
-import { A, cmd, undo } from "@/lib/client/store";
+import { A, cmd, LS, undo } from "@/lib/client/store";
 import { Online, onlinePayload, willReader } from "@/lib/client/online";
 import { decideWill } from "@/lib/client/actions";
 import { memoryStore } from "@/lib/server/store";
@@ -60,6 +60,31 @@ test("no table or rule means no editor, permission or host request", () => {
   s.config.wills = true;
   E.manualKill(s, id);
   expect(onlinePayload(s).willDeaths).toBeUndefined();
+});
+
+test("room versions survive a reload, undo and rematch even if the host clock goes backwards", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(20_000);
+  const saved = vi.spyOn(LS, "set");
+  const r = await connect(), p = await r.phone(2);
+  A.s.initialRoles = A.s.players.map(p => ({ id: p.id, roleId: p.roleId!, team: p.team! }));
+  cmd("Dawn", s => attack(s)); await Online.push();
+  cmd("Announce", E.startDay); await Online.push();
+  expect((await p.view()).view.alive).toBe(false);
+  const persisted = saved.mock.calls.findLast(([key]) => key === "omerta.online.v1");
+  expect(persisted).toBeDefined();
+  Online.room = structuredClone(persisted![1]) as typeof Online.room;
+  Online.lastSent = "";
+  vi.mocked(Date.now).mockReturnValue(19_000);
+  await Online.push(true);
+  undo(); await Online.push();
+  expect((await p.view()).view.alive).toBe(true);
+  const old = A.s.id;
+  A.s = E.restartGame(A.s, "reshuffle");
+  await Online.push();
+  expect(A.s.id).not.toBe(old);
+  expect((await r.stage()).game).toBe(A.s.id);
+  expect(r.api.mock.calls.filter(([a]) => a === "sync").map(([, b]) => b?.version))
+    .toEqual([20_000, 20_001, 20_002, 20_003, 20_004, 20_005]);
 });
 
 test("an announcement closes edits, Show reaches even phones that saw it, undo reopens the draft", async () => {
