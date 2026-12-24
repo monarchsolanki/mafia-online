@@ -17,6 +17,7 @@ import { notes, follow } from "@/lib/client/notes";
 import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { haptic } from "@/lib/client/sound";
 import { sentChoice, sentStatus } from "@/lib/client/sentChoice";
+import { dawnScene, ownWords } from "@/lib/client/lines";
 import { ASK, SLOT_LABELS } from "@/lib/client/phrases";
 import { Afterlife, AfterlifeScore } from "./Afterlife";
 import { WillEditor } from "./WillEditor";
@@ -394,14 +395,15 @@ function Chat() {
 }
 
 /* ---------- day ---------- */
-function Morning({ pv }: { pv: any }) {
+export function Morning({ pv }: { pv: any }) {
   const a = pv.announce; const notes: string[] = ((a && a.notes) || []).concat((pv.notes || []).filter((t: string) => !(a && (a.notes || []).includes(t))));
-  if (!a && !notes.length) return null;
+  const told = a && !(ownWords(a) && !a.custom) ? a : null; // an empty custom announcement: the Game Master tells it themselves
+  if (!told && !notes.length) return null;
   const later = (pv.notes || []).some((t: string) => !(a && (a.notes || []).includes(t))); // something happened after dawn: a reveal, an accusation
   return (
     <section className="section">
-      <div className="section-head"><h2 className="title">{later ? "Today" : "This morning"}</h2>{a && <button className="btn xs ghost" onClick={() => { S.scene = { kind: "announce", key: "replay" }; emit(); }}><Icon name="play" size="sm" />Replay</button>}</div>
-      {a && (a.custom ? <p style={{ whiteSpace: "pre-wrap" }}>{a.custom}</p> : a.deaths.length ? <div className="list">{a.deaths.map((d: any, i: number) => (
+      <div className="section-head"><h2 className="title">{later ? "Today" : "This morning"}</h2>{told && <button className="btn xs ghost" onClick={() => { S.scene = { kind: "announce", key: "replay" }; emit(); }}><Icon name="play" size="sm" />Replay</button>}</div>
+      {told && (ownWords(told) ? <p style={{ whiteSpace: "pre-wrap" }}>{told.custom}</p> : told.deaths.length ? <div className="list">{told.deaths.map((d: any, i: number) => (
         <div className="li" key={i}><span style={{ color: "var(--blood)" }}><Icon name="skull" /></span><span className="grow"><b>{d.name}</b><span>{[d.role ? `was the ${d.role}` : d.hidden ? "role unknown" : "", d.cause ? cap(d.cause) : ""].filter(Boolean).join(" · ") || "died in the night"}</span></span></div>))}</div>
         : <p className="muted">Nobody died last night.</p>)}
       {notes.map((t, i) => <p key={i} className="note" style={{ marginTop: 10 }}><Icon name="info" size="sm" /><span>{t}</span></p>)}
@@ -497,7 +499,8 @@ function SceneStage() {
   }
   const a = pv.announce;
   if (!a) { done(); return null; }
-  return <DeathScene heading={`Day ${a.day}.`} sub="The town wakes up." deaths={a.custom ? [] : a.deaths} custom={a.custom} notes={a.notes} sound={false} onDone={done} />;
+  const told = dawnScene(a);
+  return <DeathScene heading={`Day ${a.day}.`} sub="The town wakes up." deaths={told.deaths} custom={told.custom} notes={a.notes} sound={false} onDone={done} />;
 }
 function WinStage({ r, onDone }: { r: any; onDone: () => void }) {
   const [go, setGo] = useState(false);

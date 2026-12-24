@@ -29,9 +29,24 @@ function fakePostgrest() {
   let seq = 0;
   const unique: Record<string, string[]> = { hosts: ["username"] };
   const seen: string[] = []; let mode = "";
-  const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "not.is" ? (val === "null" ? row[col] != null : false) : op === "lt" ? String(row[col]) < val : op === "not.in" ? !val.includes(String(row[col])) : true);
-  // the afterlife's SQL functions (supabase/schema.sql), each one step like the database's lock makes them
+  const match = (row: any, filters: any[]) => filters.every(([col, op, val]) => op === "eq" ? String(row[col]) === val : op === "neq" ? String(row[col]) !== val : op === "is" ? (val === "null" ? row[col] == null : false) : op === "not.is" ? (val === "null" ? row[col] != null : false) : op === "lt" ? (typeof row[col] === "number" ? row[col] < +val : String(row[col]) < val) : op === "not.in" ? !val.includes(String(row[col])) : true);
+  // The SQL functions in supabase/schema.sql, each one step like the database's lock makes them.
   const rpc: Record<string, (a: any) => any> = {
+    room_sync(a) {
+      const room = db.rooms.find(r => r.code === a.p_room && r.host_hash === a.p_host);
+      if (!room || room.version >= a.p_version) return false;
+      const keep = new Set(a.p_seats.map((s: any) => s.seat_id));
+      const retained = (s: any) => s.room_code !== a.p_room || keep.has(s.seat_id);
+      db.seats = db.seats.filter(retained);
+      if (db.last_wills) db.last_wills = db.last_wills.filter(retained);
+      for (const row of a.p_seats) {
+        const seat = db.seats.find(s => s.room_code === a.p_room && s.seat_id === row.seat_id);
+        if (seat) Object.assign(seat, row);
+        else db.seats.push({ room_code: a.p_room, token_hash: null, claimed_at: null, seen_at: null, ...row });
+      }
+      Object.assign(room, { version: a.p_version, public_view: a.p_public, updated_at: new Date().toISOString() });
+      return true;
+    },
     will_save(a) {
       const seat = db.seats.find(s => s.room_code === a.p_room && s.seat_id === a.p_seat);
       if (!seat || !a.p_tok || seat.token_hash?.split(":")[0] !== a.p_tok) return "gone";
@@ -94,7 +109,8 @@ function fakePostgrest() {
       if (!req.headers.apikey) return send(401, { message: "no apikey" });
       if (table.startsWith("rpc/")) {
         const fn = rpc[table.slice(4)];
-        if (!fn || req.method !== "POST" || !(table.startsWith("rpc/will_") ? db.last_wills : db.afterlife_guesses)) return send(404, { code: "PGRST202", message: `Could not find the function public.${table.slice(4)} in the schema cache` });
+        const backing = table === "rpc/room_sync" ? db.rooms : table.startsWith("rpc/will_") ? db.last_wills : db.afterlife_guesses;
+        if (!fn || req.method !== "POST" || !backing) return send(404, { code: "PGRST202", message: `Could not find the function public.${table.slice(4)} in the schema cache` });
         const out = fn(JSON.parse(body || "{}")); return out === null ? send(204, null) : send(200, out);
       }
       if (!db[table]) return send(404, { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` });
@@ -140,6 +156,54 @@ function fakePostgrest() {
 }
 
 function roomSuite(label: string, makeStore: () => Store) {
+  test.each(["before seats", "during cleanup"])(label + ": a delayed sync %s cannot undo an announcement", async stall => {
+    const store = makeStore();
+    const post = (action: string, b: object) => handleRoom(store, "POST", { action }, b);
+    const host = await post("create", {});
+    const { code } = host;
+    const seats = Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, name: "Seat " + i }));
+    const seat = "p6", game = "g1";
+    const sync = (version: number, alive: boolean, list = seats) => post("sync", {
+      ...host, version, seats: list,
+      views: { [seat]: { game, alive, will: alive ? { game, life: 0, open: true } : undefined } },
+      publicView: { game, phase: alive ? "night" : "day", players: list.map(p => ({ ...p, alive: p.id !== seat || alive })) },
+    });
+    await sync(100, true);
+    const { token } = await post("claim", { code, seatId: seat });
+    let unblock!: () => void, arrived!: () => void;
+    const gate = new Promise<void>(ok => { unblock = ok; });
+    const waiting = new Promise<void>(ok => { arrived = ok; });
+    // Hold a request that already read the old version, or one between seat removal and the old public write.
+    if (stall === "before seats") {
+      const get = store.getRoom;
+      store.getRoom = async id => {
+        store.getRoom = get;
+        const room = await get(id);
+        arrived(); await gate;
+        return room;
+      };
+    } else {
+      const prune = store.pruneGuesses;
+      store.pruneGuesses = async id => {
+        store.pruneGuesses = prune;
+        arrived(); await gate;
+        return prune(id);
+      };
+    }
+    const early = sync(101, true, seats.slice(0, 19)).catch(e => e.status);
+    await waiting;
+    try { await sync(102, false); } finally { unblock(); }
+    expect(await early).toEqual(stall === "before seats" ? 409 : { ok: true });
+    const phone = await handleRoom(store, "GET", { action: "view", code, seat, token }, {});
+    const tv = await handleRoom(store, "GET", { action: "stage", code }, {});
+    expect([phone.view.alive, tv.publicView.players[6].alive]).toEqual([false, false]);
+    expect([phone.version, tv.version, tv.seats.length]).toEqual([102, 102, 20]);
+    await expectErr(post("will", { code, seat, token, game, life: 0, rev: 1, body: "Too late" }), 403);
+    await expectErr(sync(102, true), 409);
+    await expectErr(sync(101, true, []), 409);
+    expect((await store.getSeat(code, seat))?.view.alive).toBe(false);
+  });
+
   test(`${label}: rooms — create, sync, claim, view, vote, reset, close`, async () => {
     const store = makeStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
@@ -307,7 +371,8 @@ function roomSuite(label: string, makeStore: () => Store) {
     const both = [{ id: "p2", name: "Rahul" }, { id: "p3", name: "Aman" }];
     const out = (life: number, over?: any) => ({ afterlife: Object.assign({ game: "g1", life, open: true, mafia: true, choices: both }, over) });
     const views: any = { p1: out(1), p2: {}, p3: {}, p4: out(1, { mafia: false }) };
-    const sync = () => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats, views, publicView: { phase: "day", game: "g1" } });
+    let version = 0;
+    const sync = () => call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats, views, publicView: { phase: "day", game: "g1" } });
     await sync();
     const tok: Record<string, string> = {};
     for (const s of ["p1", "p2", "p4"]) tok[s] = (await call("POST", { action: "claim" }, { code, seatId: s })).token;
@@ -401,7 +466,7 @@ function roomSuite(label: string, makeStore: () => Store) {
     tok.p1 = (await call("POST", { action: "claim" }, { code, seatId: "p1" })).token;
     expect(await back("p1")).toEqual({ saved: null, closed: false });
     expect(await guess("p1", { life: 2, rev: 1, winner: "town" })).toEqual({ ok: true, rev: 1 });
-    delete views.p4; await call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: seats.filter(s => s.id !== "p4"), views, publicView: { phase: "day", game: "g1" } });
+    delete views.p4; await call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: seats.filter(s => s.id !== "p4"), views, publicView: { phase: "day", game: "g1" } });
     expect((await close()).guesses.map((g: any) => [g.seat, g.life])).toEqual([["p1", 2]]);
     expect((await close("g2")).guesses).toEqual([]);
     await call("POST", { action: "close" }, { code, hostSecret });
@@ -414,7 +479,8 @@ function roomSuite(label: string, makeStore: () => Store) {
     const { code, hostSecret } = await call("POST", { action: "create" });
     const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
     const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
-    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    let version = 0;
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: list, views, publicView: { phase: "day", game: "g1" } });
     const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
     const guess = (token: string, rev: number) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev, mafia: [], winner: "town" });
     const back = async (token: string) => (await call("GET", { action: "view", code, seat: "p1", token })).afterlife;
@@ -477,7 +543,8 @@ function roomSuite(label: string, makeStore: () => Store) {
     const { code, hostSecret } = await call("POST", { action: "create" });
     const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
     const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
-    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    let version = 0;
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: list, views, publicView: { phase: "day", game: "g1" } });
     const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
     const guess = (token: string, rev: number) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev, mafia: ["p2"], winner: "mafia" });
     const back = async (token: string) => (await call("GET", { action: "view", code, seat: "p1", token })).afterlife;
@@ -533,7 +600,8 @@ function roomSuite(label: string, makeStore: () => Store) {
     const { code, hostSecret } = await call("POST", { action: "create" });
     const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
     const views: any = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
-    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    let version = 0;
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: list, views, publicView: { phase: "day", game: "g1" } });
     const claim = async () => (await call("POST", { action: "claim" }, { code, seatId: "p1" })).token as string;
     const guess = (token: string, winner: string) => call("POST", { action: "guess" }, { code, seat: "p1", token, game: "g1", life: 1, rev: 1, mafia: [], winner });
     const view = (token: string) => call("GET", { action: "view", code, seat: "p1", token });
@@ -555,9 +623,9 @@ function roomSuite(label: string, makeStore: () => Store) {
     expect((await view(next)).afterlife).toEqual({ saved: { mafia: [], winner: "mafia", rev: 1 }, closed: false });
 
     // removing a seat: however the two clean-up steps finish, its guesses are gone afterwards
-    const del = store.deleteSeatsExcept;
-    store.deleteSeatsExcept = async (...a) => { await new Promise(r => setTimeout(r, 20)); return del.apply(store, a); };
-    try { await sync([seats[1]]); } finally { store.deleteSeatsExcept = del; }
+    const commit = store.syncRoom;
+    store.syncRoom = async (...a) => { await new Promise(r => setTimeout(r, 20)); return commit.apply(store, a); };
+    try { await sync([seats[1]]); } finally { store.syncRoom = commit; }
     expect(await store.getGuess(code, "g1", "p1", 1)).toEqual({ saved: null, closed: false });
   });
 
@@ -636,10 +704,26 @@ describe("Supabase REST stand-in", () => {
   roomSuite("supabase-REST", () => getStore());
   willRoomSuite("supabase-REST", () => getStore());
   test("REST: atomic claim, seat pruning and item ownership use the expected filters", () => {
-    expect(fake.seen.some(s => /seats\?on_conflict=room_code,seat_id/.test(s))).toBe(true);
+    expect(fake.seen).toContain("POST /rest/v1/rpc/room_sync");
+    expect(fake.seen.filter(s => /^(POST|DELETE) \/rest\/v1\/seats\?/.test(s))).toEqual([]);
     expect(fake.seen.some(s => /token_hash=is\.null/.test(s))).toBe(true);
-    expect(fake.seen.some(s => /seat_id=not\.in\.\(p1,p2\)/.test(s))).toBe(true);
     expect(fake.seen.some(s => /^PATCH \/rest\/v1\/host_items\?host_id=eq\.[0-9a-f-]+&id=eq\./.test(s))).toBe(true);
+  });
+  test("REST: rooms with the previous schema still sync, retain claims and prune seats", async () => {
+    const fn = fake.rpc.room_sync; delete fake.rpc.room_sync;
+    try {
+      const store = getStore();
+      const post = (action: string, b: object) => handleRoom(store, "POST", { action }, b);
+      const host = await post("create", {});
+      const seats = [{ id: "p1", name: "Asha" }, { id: "p2", name: "Dev" }];
+      await post("sync", { ...host, version: 1, seats });
+      const { token } = await post("claim", { code: host.code, seatId: "p1" });
+      await post("sync", { ...host, version: 2, seats: seats.slice(0, 1), publicView: { phase: "day" } });
+      await expectErr(post("sync", { ...host, version: 1, seats: [] }), 409);
+      const phone = await handleRoom(store, "GET", { action: "view", code: host.code, seat: "p1", token }, {});
+      expect(phone.publicView.phase).toBe("day");
+      expect(await store.getSeat(host.code, "p2")).toBeNull();
+    } finally { fake.rpc.room_sync = fn; }
   });
   test("REST: the afterlife uses the database's functions and never filters on the closing row's seat", () => {
     for (const fn of ["afterlife_save", "afterlife_close", "afterlife_open", "afterlife_clear", "afterlife_prune"]) expect(fake.seen).toContain(`POST /rest/v1/rpc/${fn}`);
@@ -687,7 +771,8 @@ describe("Supabase REST stand-in", () => {
     const { code, hostSecret } = await call("POST", { action: "create" });
     const seats = [{ id: "p1", name: "Isha" }, { id: "p2", name: "Rahul" }];
     const views = { p1: { afterlife: { game: "g1", life: 1, open: true, mafia: true, choices: [{ id: "p2", name: "Rahul" }] } }, p2: {} };
-    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: list, views, publicView: { phase: "day", game: "g1" } });
+    let version = 0;
+    const sync = (list = seats) => call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: list, views, publicView: { phase: "day", game: "g1" } });
     const claim = () => call("POST", { action: "claim" }, { code, seatId: "p1" });
     const taken = async () => (await call("GET", { action: "seats", code })).seats.find((x: any) => x.id === "p1").claimed;
     await sync();

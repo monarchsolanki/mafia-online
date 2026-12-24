@@ -19,6 +19,7 @@ import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
+import { dawnWords, decided, gameOver, nightFalls, ownWords, voteOpens } from "@/lib/client/lines";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -47,22 +48,17 @@ export function tvResultHeadline({ faction, factionName }: { faction: string; fa
   return `${factionName} ${verb}.`;
 }
 
-function dawnWords(a: any): string {
-  if (a.custom) return `Day ${a.day}. ${a.custom}`;
-  if (!a.deaths.length) return `Day ${a.day}. Everyone wakes up. Nobody died last night.`;
-  return `Day ${a.day}. ${a.deaths.map((d: any) => `${d.name} ${d.cause ? `was found dead — ${d.cause}` : "did not wake up"}.${d.hidden ? " Their role is hidden." : d.role ? ` They were the ${d.role}.` : ""}`).join(" ")}${a.notes && a.notes.length ? " " + a.notes.join(" ") : ""}`;
-}
 function cue(pv: any) {
   const sig = [pv.phase, pv.night, pv.day, pv.announce ? pv.announce.day : "", pv.vote ? pv.vote.key : "", pv.execution ? pv.execution.key : "", pv.voteResult || "", pv.result ? pv.result.faction : ""].join("|");
   if (sig === T.last) return; const first = !T.last; const prev = T.last.split("|"); T.last = sig;
   if (first) return; // the screen just opened: no fanfare for a state it found
   const say = (t: string) => { if (T.voice) Voice.say(t); };
-  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
-  if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(`Night ${pv.night}. Everyone, close your eyes.`); return; }
-  if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.announce)); return; }
-  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`The town has decided. ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
+  if (pv.phase === "ended" && pv.result && prev[7] !== pv.result.faction) { Sound.end(); say(`${gameOver(pv.game)} ${tvResultHeadline(pv.result)} ${pv.result.reason || ""}`); return; }
+  if (pv.phase === "night" && (prev[0] !== "night" || prev[1] !== String(pv.night))) { Sound.night(); say(nightFalls(pv.game, pv.night)); return; }
+  if (pv.phase === "day" && pv.announce && prev[3] !== String(pv.announce.day)) { if (pv.announce.deaths.length) Sound.kill(); else Sound.day(); say(dawnWords(pv.game, pv.announce)); return; }
+  if (pv.execution && prev[5] !== pv.execution.key) { Sound.kill(); say(`${decided(pv.game, pv.day)} ${pv.voteResult || ""}${pv.execution.role ? ` They were the ${pv.execution.role}.` : ""}`); return; }
   if (pv.voteResult && prev[6] !== pv.voteResult) { Sound.confirm(); say(pv.voteResult); return; }
-  if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(pv.vote.trial ? `${pv.vote.trial.name} is on trial. Vote on your phones.` : "The vote is open. Vote on your phones."); }
+  if (pv.vote && prev[4] !== pv.vote.key) { Sound.tick(); say(voteOpens(pv.game, pv.day, pv.vote.trial ? pv.vote.trial.name : null)); }
 }
 
 /** A reconnect may find the same reveal, or an old one still attached to the next round. */
@@ -193,6 +189,22 @@ function EndScreen({ r, photos, layout }: { r: any; photos: Photos; layout: (sce
   );
 }
 
+/** The morning news on the TV: the Game Master's own words, or the deaths, and the day's notes. */
+export function TvNews({ pv, photos, big }: { pv: any; photos: Photos; big: boolean }) {
+  const a = pv.announce; if (!a) return null;
+  const own = ownWords(a); const notes: string[] = (a.notes || []).concat(pv.notes || []);
+  if (own && !a.custom && !notes.length) return null; // the Game Master tells the news themselves
+  const shown = own ? [] : a.deaths.filter((d: any) => d.role || d.hidden);
+  return (
+    <div className="tv-news">
+      <h2 className="tv-label">This morning</h2>
+      {own ? (a.custom ? <p className="tv-line">{a.custom}</p> : null) : !a.deaths.length ? <p className="tv-line">Everyone survived the night.</p>
+        : shown.length === a.deaths.length ? <div className="tv-cards">{a.deaths.map((d: any) => <Card key={d.name} art={d.art} name={d.name} role={d.hidden ? null : d.role} line={d.cause} photos={photos} size={a.deaths.length > 3 || !big ? "md" : "lg"} />)}</div>
+        : a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>)}
+      {notes.map((n: string, i: number) => <p key={i} className="tv-note">{n}</p>)}
+    </div>
+  );
+}
 function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photos; big: boolean }) {
   const join = `${location.origin}/play?room=${T.code}`;
   if (pv.phase === "night") return (
@@ -203,17 +215,8 @@ function Main({ pv, seats, photos, big }: { pv: any; seats: any[]; photos: Photo
     </section>
   );
   if (pv.phase === "day") {
-    const a = pv.announce; const v = pv.vote;
-    const shown = a && !a.custom ? a.deaths.filter((d: any) => d.role || d.hidden) : [];
-    const news = a ? (
-      <div className="tv-news">
-        <h2 className="tv-label">This morning</h2>
-        {a.custom ? <p className="tv-line">{a.custom}</p> : !a.deaths.length ? <p className="tv-line">Everyone survived the night.</p>
-          : shown.length === a.deaths.length ? <div className="tv-cards">{a.deaths.map((d: any) => <Card key={d.name} art={d.art} name={d.name} role={d.hidden ? null : d.role} line={d.cause} photos={photos} size={a.deaths.length > 3 || !big ? "md" : "lg"} />)}</div>
-          : a.deaths.map((d: any) => <p key={d.name} className="tv-line"><b>{d.name}</b>{d.hidden ? " · role hidden" : d.role ? ` · ${d.role}` : ""}{d.cause ? <span className="tv-cause"> — {d.cause}</span> : null}</p>)}
-        {(a.notes || []).concat(pv.notes || []).map((n: string, i: number) => <p key={i} className="tv-note">{n}</p>)}
-      </div>
-    ) : null;
+    const v = pv.vote;
+    const news = <TvNews pv={pv} photos={photos} big={big} />;
     // the ballots have been shown; the Game Master is about to carry out the result
     if (pv.voteReveal && (!v || pv.voteReveal.round === v.round) && !pv.voteResult && !pv.verdict) return (
       <section key={"in" + pv.voteReveal.key}>
