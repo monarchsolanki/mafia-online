@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Dock as DockBar } from "@/components/ui/Dock";
 import { ConfigPanel } from "./Settings";
 import { OnlinePanel } from "./OnlinePanel";
+import { SeatTable } from "./Seats";
 
 const STEPS = ["Players", "Roles", "Rules", "Deal", "Reveal"];
 const STYLE_HINT: Record<string, string> = {
@@ -154,7 +155,17 @@ function Twist() {
 function StepPlayers() {
   const s = A.s; const named = s.players.length; const N = effN();
   const [name, setName] = useState(""); const [bulk, setBulk] = useState("");
+  const [table, setTable] = useState(false); const [picked, setPicked] = useState<string | null>(null); const [said, setSaid] = useState("");
   const add = () => { if (act.addPlayer(name)) setName(""); };
+  const nameOf = (id: string) => (A.s.players.find(p => p.id === id) || { name: "" }).name;
+  const seatOf = (id: string) => A.s.players.findIndex(p => p.id === id) + 1;
+  const swap = (from: string, to: string) => { if (act.swapSeats(from, to)) setSaid(`${nameOf(from)} moved to seat ${seatOf(from)}.`); setPicked(null); };
+  const tapSeat = (id: string) => {
+    if (!picked) { setPicked(id); setSaid(`${nameOf(id)} picked. Tap the seat to swap with.`); }
+    else if (picked === id) { setPicked(null); setSaid(""); }
+    else swap(picked, id);
+  };
+  const toSave = act.seatsToSave();
   return (
     <>
       <h1 className="display">How many players?</h1>
@@ -185,7 +196,19 @@ function StepPlayers() {
             <div><button className="btn sm" onClick={() => { if (act.bulkAdd(bulk)) setBulk(""); }}>Add all</button></div>
           </div>
         )}
-        {named > 0 ? (
+        {named > 1 && (
+          <div className="seg" role="group" aria-label="Show the players as" style={{ marginTop: 14 }}>
+            <button onClick={() => { setTable(false); setPicked(null); }} aria-pressed={!table}>List</button>
+            <button onClick={() => setTable(true)} aria-pressed={table}>Seats</button>
+          </div>
+        )}
+        <p className="sr" aria-live="polite">{said}</p>
+        {named > 1 && table ? (
+          <>
+            <p className="small muted" style={{ marginTop: 10 }}>Tap two names to swap their seats. Seat 1 is at the top, then clockwise.</p>
+            <SeatTable seats={s.players.map(p => ({ id: p.id, name: p.name }))} label="Seats round the table" picked={picked} onTap={tapSeat} onDrop={swap} />
+          </>
+        ) : named > 0 ? (
           <div className="list" style={{ marginTop: 10 }}>
             {s.players.map((p, i) => (
               <div className="li" key={p.id} style={{ minHeight: 52, padding: "6px 0" }}>
@@ -201,7 +224,7 @@ function StepPlayers() {
       </section>
 
       <section className="section">
-        <div className="section-head"><h2 className="title">Saved groups</h2>{named >= 2 && <button className="btn sm" onClick={act.saveGroup}><Icon name="save" size="sm" />Save these names</button>}</div>
+        <div className="section-head"><h2 className="title">Saved groups</h2>{named >= 2 && <span className="row" style={{ gap: 6 }}>{toSave && <button className="btn sm" onClick={() => act.saveSeats()} aria-label={`Save the new seats in ${toSave.name}`}><Icon name="save" size="sm" />Save seats</button>}<button className="btn sm" onClick={act.saveGroup}><Icon name="save" size="sm" />Save these names</button></span>}</div>
         {A.groups.length ? (
           <div className="list">
             {A.groups.map((g, i) => (

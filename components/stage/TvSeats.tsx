@@ -1,0 +1,43 @@
+"use client";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// The seating map on the TV: the players round the table, seat 1 at the top and the rest clockwise, from the public
+// view only. Before the game it shows who has joined. In play, a player who is out is struck through, with their role
+// once it has been announced, and a player on trial is lit. At night every seat looks the same.
+import { useEffect, useRef, useState } from "react";
+import { seatLayout, tableHeight } from "@/lib/client/seats";
+
+export interface TvSeat { id: string; name: string; role?: string | null; out?: boolean; lit?: boolean; waiting?: boolean }
+
+/** The TV's seats from the public view: names, who is out (with a role only once announced) and who is on trial.
+ *  At night every seat looks the same: a name and nothing else. */
+export function tvSeatsOf(pv: any, ps: any[]): TvSeat[] {
+  if (pv.phase === "night") return ps.map(p => ({ id: p.id, name: p.name }));
+  return ps.map(p => ({ id: p.id, name: p.name, role: p.role || null, out: !p.alive,
+    lit: !!(pv.vote && pv.vote.trial && pv.vote.trial.id === p.id), waiting: (pv.phase === "setup" || !pv.players) && !p.joined }));
+}
+
+export function TvSeats({ seats, label }: { seats: TvSeat[]; label: string }) {
+  const box = useRef<HTMLDivElement>(null); const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth)); ro.observe(el); setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const chipH = seats.some(p => p.role) ? 50 : 38;
+  const height = width ? Math.min(tableHeight(seats.length, width, chipH), Math.round(width * 1.25)) : 0;
+  const lay = height ? seatLayout(seats.length, width, height, chipH) : null;
+  const wPx = lay ? lay.w * width : 0;
+  return (
+    <div ref={box} className="seats tv-seats" style={{ height: height || 260 }} role="list" aria-label={label}>
+      {lay && <div className="seats-table" aria-hidden="true" style={{ inset: `${chipH + 6}px ${wPx + 6}px` }} />}
+      {lay && seats.map((p, i) => (
+        <span key={p.id} role="listitem" className={`seat${p.role ? " two" : ""}${p.out ? " out" : ""}${p.lit ? " lit" : ""}${p.waiting ? " waiting" : ""}`}
+          style={{ left: `${lay.pts[i].x * 100}%`, top: `${lay.pts[i].y * 100}%`, maxWidth: wPx }}
+          aria-label={`Seat ${i + 1}, ${p.name}${p.waiting ? ", not joined yet" : ""}${p.out ? ", out" : ""}${p.role ? `, ${p.role}` : ""}${p.lit ? ", on trial" : ""}`}>
+          <span className="top"><span className="no num">{i + 1}</span><span className="nm">{p.name}</span></span>
+          {p.role && <span className="sub">{p.role}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
