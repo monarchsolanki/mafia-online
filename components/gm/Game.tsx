@@ -20,6 +20,7 @@ import { VoteMatrix } from "@/components/fx/VoteMatrix";
 import { voteMatrix } from "@/lib/client/matrix";
 import { Dock } from "@/components/ui/Dock";
 import { BrainCard } from "./Brain";
+import { CUSTOM_LIMIT } from "@/lib/client/lines";
 import { andList } from "@/lib/client/brain";
 import { Picker } from "@/components/ui/Picker";
 import { PlayerTile, StatsStrip } from "./Players";
@@ -341,7 +342,7 @@ function Dawn() {
       <h2 className="title">The announcement</h2>
       <p className="small muted" style={{ marginTop: 4 }}>Choose what the table hears. The announcement screen shows nothing else.</p>
       <div className="targets compact" role="group" aria-label="Announcement format" style={{ marginTop: 12 }}>{[["name", "Names only"], ["role", "Names and roles"], ["cause", "Names and causes"], ["full", "Roles and causes"], ["custom", "Write my own"]].map(([k, l]) => <button key={k} className="tgt" onClick={() => { A.ui.annFormat = k; emit(); }} aria-pressed={fmt === k}><span className="nm">{l}</span></button>)}</div>
-      {fmt === "custom" && <label className="field" style={{ marginTop: 12 }}><span>Your announcement</span><textarea value={A.ui.annCustom} onChange={e => { A.ui.annCustom = e.target.value; emit(); }} placeholder="The town wakes to find…" /></label>}
+      {fmt === "custom" && <label className="field" style={{ marginTop: 12 }}><span>Your announcement</span><textarea value={A.ui.annCustom} maxLength={CUSTOM_LIMIT} onChange={e => { A.ui.annCustom = e.target.value; emit(); }} placeholder="The town wakes to find…" /></label>}
     </section>
     <BrainCard />
     <Dock><button className="btn block primary" onClick={act.startDay} disabled={!!s.pending.length}><Icon name="sun" />Announce and start Day {N}</button>{s.pending.length > 0 && <p className="tiny muted" style={{ textAlign: "center", marginTop: 6 }}>Resolve the prompt above first.</p>}</Dock>

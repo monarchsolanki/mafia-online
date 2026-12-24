@@ -15,7 +15,7 @@ import { playedHistory } from "@/lib/client/history";
 import { fxChips } from "./Players";
 import { BrainSheet } from "./Brain";
 import { Voice } from "@/lib/client/voice";
-import { wakeLine, sleepLine, openLine, CLOSE_LINE } from "@/lib/client/script";
+import { wakeLine, sleepLine, openLine, closeLine } from "@/lib/client/script";
 import { effN, taste, roleCount } from "@/lib/client/store";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -116,7 +116,7 @@ function ScriptSheet() {
             </li>
           );
         })}
-        <li className="li" style={{ display: "block" }}><SayLine text={CLOSE_LINE} strong /><p className="tiny muted" style={{ marginTop: 4 }}>Then resolve the night and start the day.</p></li>
+        <li className="li" style={{ display: "block" }}><SayLine text={closeLine(s)} strong /><p className="tiny muted" style={{ marginTop: 4 }}>Then resolve the night and start the day.</p></li>
       </ol>
       <div className="row" style={{ marginTop: 16 }}>
         <button className="btn sm" onClick={act.printScript}><Icon name="printer" size="sm" />Print the script</button>

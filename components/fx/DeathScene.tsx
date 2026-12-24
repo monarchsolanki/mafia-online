@@ -60,15 +60,16 @@ export function DeathScene({ heading, sub, deaths, notes, custom, onDone, doneLa
 }) {
   const [i, setI] = useState(-1); // -1 = the heading card
   const [stage, setStage] = useState(0);
-  const quiet = !custom && deaths.length === 0;
+  const own = typeof custom === "string"; // the Game Master's own words, even none: never shown as a quiet night
+  const quiet = !own && deaths.length === 0;
   const [warm, setWarm] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => { if (custom || quiet) setWarm(true); else setI(0); }, reduced() ? 300 : 1500);
+    const t = setTimeout(() => { if (own || quiet) setWarm(true); else setI(0); }, reduced() ? 300 : 1500);
     return () => clearTimeout(t);
-  }, [custom, quiet]);
+  }, [own, quiet]);
   const last = i === deaths.length - 1;
-  const showNotes = (quiet || custom || (last && stage >= 3)) && notes && notes.length > 0;
-  const canGo = custom || quiet ? warm : last && stage >= 3;
+  const showNotes = (quiet || own || (last && stage >= 3)) && notes && notes.length > 0;
+  const canGo = own || quiet ? warm : last && stage >= 3;
   return (
     <div className="stage death-stage" role="dialog" aria-modal="true" aria-label={heading} aria-live="polite">
       {quiet && <div className={`sunrise ${warm ? "go" : ""}`} aria-hidden="true" />}
@@ -87,7 +88,7 @@ export function DeathScene({ heading, sub, deaths, notes, custom, onDone, doneLa
       </div>
       <div className="stage-foot">
         {i >= 0 && !last && <button className="btn block primary" onClick={() => { setStage(0); setI(i + 1); }} disabled={stage < 3}>Next</button>}
-        {(i < 0 ? custom || quiet : last) && <button className="btn block primary" onClick={onDone} disabled={!canGo}>{doneLabel}</button>}
+        {(i < 0 ? own || quiet : last) && <button className="btn block primary" onClick={onDone} disabled={!canGo}>{doneLabel}</button>}
         {i >= 0 && deaths.length > 1 && <p className="tiny muted" style={{ textAlign: "center" }}>{i + 1} of {deaths.length}</p>}
       </div>
     </div>

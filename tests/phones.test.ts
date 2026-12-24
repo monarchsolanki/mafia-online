@@ -4,7 +4,7 @@
 import { describe, test, expect } from "vitest";
 import E from "@/lib/engine/engine";
 import { A } from "@/lib/client/store";
-import { playerView, publicView, applyRemoteNight, nightKeyOf } from "@/lib/client/online";
+import { Online, playerView, publicView, applyRemoteNight, nightKeyOf } from "@/lib/client/online";
 import { handleRoom } from "@/lib/server/rooms";
 import { memoryStore } from "@/lib/server/store";
 
@@ -66,14 +66,56 @@ describe("what each phone may do at night", () => {
 });
 
 describe("from the phone to the resolved night", () => {
+  test("an error from a previous room cannot close its replacement", async () => {
+    const before = { api: Online.api, room: Online.room, status: Online.status, err: Online.err };
+    const previous = A.s;
+    try {
+      A.s = game("all").s;
+      Online.room = { code: "ABCDE", hostSecret: "test" };
+      Online.api = async () => { throw Object.assign(new Error("Closed"), { status: 404 }); };
+      const pending = Online.refresh();
+      const replacement = Online.room = { code: "FGHJK", hostSecret: "new" };
+      await pending;
+      expect(Online.room).toBe(replacement);
+      expect(Online.err).toBe(before.err);
+    } finally { Object.assign(Online, before); A.s = previous; }
+  });
+
+  test.each(["another night", "another game", "another room"])("a slow night poll cannot bring a choice into %s", async change => {
+    const { s, by } = game("all");
+    const before = { api: Online.api, room: Online.room, status: Online.status, applied: Online.applied };
+    const previous = A.s;
+    try {
+      A.s = s;
+      Online.applied = {};
+      Online.room = { code: "ABCDE", hostSecret: "test" };
+      const key = nightKeyOf(s);
+      const row = { key, seat: by("Kabir").id, step: by("Kabir").id, ab: "heal", targets: [by("Isha").id], at: 1 };
+      let release!: () => void;
+      const waiting = new Promise<void>(resolve => { release = resolve; });
+      Online.api = async () => { await waiting; return { seats: [], votes: [], night: [row] }; };
+      const poll = Online.refresh();
+      if (change === "another night") E.startNight(s);
+      if (change === "another game") s.id = "rematch";
+      if (change === "another room") Online.room = { code: "FGHJK", hostSecret: "new" };
+      release(); await poll;
+      expect(A.s.actions).toEqual([]);
+      expect(Online.applied).toEqual({});
+      expect(Online.status).toBe(before.status);
+      const current = nightKeyOf(A.s);
+      expect(applyRemoteNight([{ ...row, key: current }], current)).toBe(true);
+    } finally { Object.assign(Online, before); A.s = previous; }
+  });
+
   test("phones choose, the server checks, the Game Master's phone records it, the engine resolves it", async () => {
     const { s, by } = game("all");
     A.s = s; A.hist = [];
     const store = memoryStore();
     const call = (method: string, q: any, b?: any) => handleRoom(store, method, q || {}, b || {});
+    let version = 0;
     const sync = () => {
       const views: Record<string, any> = {}; for (const p of s.players) views[p.id] = playerView(A.s, p);
-      return call("POST", { action: "sync" }, { code, hostSecret, version: Date.now(), seats: A.s.players.map((p: any) => ({ id: p.id, name: p.name })), views, publicView: publicView(A.s) });
+      return call("POST", { action: "sync" }, { code, hostSecret, version: ++version, seats: A.s.players.map((p: any) => ({ id: p.id, name: p.name })), views, publicView: publicView(A.s) });
     };
     const { code, hostSecret } = await call("POST", { action: "create" });
     await sync();

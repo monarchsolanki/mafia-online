@@ -7,6 +7,7 @@ import E from "@/lib/engine/engine";
 import { A } from "@/lib/client/store";
 import * as act from "@/lib/client/actions";
 import { Voice } from "@/lib/client/voice";
+import { LINES } from "@/lib/client/lines";
 
 let said: string[] = [];
 (globalThis as any).window = (globalThis as any).window || { scrollTo() {} }; // the console scrolls to the top between steps
@@ -67,7 +68,7 @@ describe("the narrator carries on through steps with nothing to record", () => {
     const all = said.join(" ");
     expect(all).toMatch(/Vigilante, wake up/); expect(all).toMatch(/Vigilante, go back to sleep/);
     expect(all).toMatch(/Police, wake up/); expect(all).toMatch(/Police, go back to sleep/);
-    expect(said[said.length - 1]).toMatch(/keep your eyes closed/);
+    expect(LINES.eyesClosed().some(l => said[said.length - 1].endsWith(l))).toBe(true);
   });
 
   test("“Wait” holds the narrator on a quiet step", () => {
