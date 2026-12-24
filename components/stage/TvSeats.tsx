@@ -17,6 +17,15 @@ export function tvSeatsOf(pv: any, ps: any[]): TvSeat[] {
     lit: !!(pv.vote && pv.vote.trial && pv.vote.trial.id === p.id), waiting: (pv.phase === "setup" || !pv.players) && !p.joined }));
 }
 
+/** The TV's seats during the vote reveal: the table as it was when the ballot was locked, so an execution (or a death
+ *  that follows it) that the Game Master has already carried out can't show before the reveal gets there. A reveal saved
+ *  before 2.4 has no table, so its seats show names only. */
+export function tvRevealSeatsOf(pv: any): TvSeat[] {
+  const ps: any[] = pv.players || []; const at: any[] | undefined = pv.voteReveal && pv.voteReveal.table;
+  const then = new Map((at || []).map(p => [p.id, p]));
+  return ps.map(p => { const t = then.get(p.id); return t ? { id: p.id, name: p.name, role: t.role || null, out: !t.alive } : { id: p.id, name: p.name }; });
+}
+
 /** The vote lines, under the names. Each line runs between two seat centres, so it comes out from under the voter's
  *  name and goes in under the name they voted for. The newest is lit, and a vote that counts more than once shows its
  *  weight halfway along. */

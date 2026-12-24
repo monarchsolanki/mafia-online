@@ -19,7 +19,7 @@ import { TvWills, tvWills } from "./TvWills";
 import type { RevealedBallot, ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
-import { TvSeats, tvSeatsOf } from "./TvSeats";
+import { TvSeats, tvRevealSeatsOf, tvSeatsOf } from "./TvSeats";
 import { dawnWords, decided, gameOver, nightFalls, ownWords, voteOpens } from "@/lib/client/lines";
 import { voteLines } from "@/lib/client/seats";
 
@@ -331,7 +331,7 @@ export default function StageApp({ code, photos = {} }: { code?: string; photos?
     };
     // The seats only ever draw the ballots the reveal has shown, from the public list of players.
     const table = pv.players && pv.players.length > 1 ? (shown: RevealedBallot[]) =>
-      <TvSeats label="Votes round the table" seats={tvSeatsOf(pv, pv.players)} lines={voteLines(pv.players, shown)} tall={0.55} big /> : undefined;
+      <TvSeats label="Votes round the table" seats={tvRevealSeatsOf(pv)} lines={voteLines(pv.players, shown)} tall={0.55} big /> : undefined;
     return <TvCanvas fit={fit} className="tv tv-drama"><VoteReveal key={revealKey} autoAdvance
       ballots={r.ballots || []} outcome={r.outcome || ""} round={r.round} onDone={done} renderSeats={table} /></TvCanvas>;
   }
