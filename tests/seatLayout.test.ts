@@ -40,7 +40,21 @@ describe("seat layout", () => {
       }
     }
   });
-  test("the same table always gives the same seats", () => {
+  test("the TV's vote reveal gives names more room than the side panel, and they still never overlap", () => {
+    // The reveal's table: 1180 pixels wide, capped at 0.55 of its width, names 60 pixels tall.
+    const W = 1180, H = Math.round(W * 0.55), CH = 60;
+    for (let n = 2; n <= 20; n++) {
+      const { pts, w } = seatLayout(n, W, H, CH, 260); const wp = w * W;
+      expect(wp, `${n} players`).toBeGreaterThan(128);
+      expect(wp).toBeLessThanOrEqual(260);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const dx = Math.abs(pts[i].x - pts[j].x) * W, dy = Math.abs(pts[i].y - pts[j].y) * H;
+        expect(dx >= wp - 0.5 || dy >= CH - 0.5, `${n} players: seats ${i + 1} and ${j + 1} overlap`).toBe(true);
+      }
+    }
+    expect(seatLayout(10, 328, 476, CHIP_H)).toEqual(seatLayout(10, 328, 476, CHIP_H, 128)); // the default is unchanged
+  });
+    test("the same table always gives the same seats", () => {
     expect(seatLayout(12, 328, 476, CHIP_H)).toEqual(seatLayout(12, 328, 476, CHIP_H));
   });
 });
