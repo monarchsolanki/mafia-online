@@ -12,6 +12,8 @@ export interface Seat {
   out?: boolean;
   /** On trial. */
   lit?: boolean;
+  /** Has markers, listed in the key under the table. */
+  marked?: boolean;
   label?: string;
 }
 
@@ -70,7 +72,7 @@ export function SeatTable({ seats, label, picked, onTap, onDrop }: {
             aria-label={p.label || `Seat ${i + 1}, ${p.name}`}
             onClick={() => { if (dropped.current) { dropped.current = false; return; } onTap(p.id); }}
             onPointerDown={e => down(e, p.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
-            <span className="top"><span className="no num">{i + 1}</span><span className="nm">{p.name}</span></span>
+            <span className="top"><span className="no num">{i + 1}</span><span className="nm">{p.name}</span>{p.marked && <span className="mk" aria-hidden="true" />}</span>
             {p.sub && <span className="sub">{p.sub}</span>}
           </button>
         );

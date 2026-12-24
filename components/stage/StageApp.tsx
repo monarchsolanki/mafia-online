@@ -18,7 +18,7 @@ import { TvWills, tvWills } from "./TvWills";
 import type { ShownWill } from "@/lib/engine/engine";
 import { NightCanvas } from "@/components/night/NightCanvas";
 import { applyControl, introMs, revealEnds, startClock, tick } from "@/lib/client/replayClock";
-import { TvSeats } from "./TvSeats";
+import { TvSeats, tvSeatsOf } from "./TvSeats";
 
 const PREFS = "omerta.stage.v1";
 const T = {
@@ -259,8 +259,7 @@ function Side({ pv, seats, photos }: { pv: any; seats: any[]; photos: Photos }) 
     <aside className="tv-side">
       <div className="tv-panel">
         <div className="spread"><h2 className="tv-label">Players</h2><span className="tv-dim">{pv.phase === "setup" || !pv.players ? `${ps.filter(p => p.joined).length} joined` : `${alive.length} alive · ${dead.length} out`}</span></div>
-        {ps.length > 1 ? <TvSeats label="Players round the table" seats={ps.map(p => ({ id: p.id, name: p.name, role: p.role || null, out: !p.alive,
-          lit: !!(pv.vote && pv.vote.trial && pv.vote.trial.id === p.id), waiting: (pv.phase === "setup" || !pv.players) && !p.joined }))} /> : <div className="tv-chips">
+        {ps.length > 1 ? <TvSeats label="Players round the table" seats={tvSeatsOf(pv, ps)} /> : <div className="tv-chips">
           {alive.map(p => <span key={p.id} className="chip">{pv.phase === "setup" && <span className="dot" style={{ ["--c" as string]: p.joined ? "var(--team-town)" : "color-mix(in oklab, var(--ink) 25%, transparent)" }} />}{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
           {dead.map(p => <span key={p.id} className="chip muted" style={{ textDecoration: "line-through" }}>{p.name}{p.role ? ` · ${p.role}` : ""}</span>)}
         </div>}

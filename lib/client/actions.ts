@@ -47,7 +47,8 @@ export function targetStep(d: number) { setupMut(s => { s.setup.targetN = Math.m
 export function targetSet(n: number) { setupMut(s => { s.setup.targetN = Math.max(n, s.players.length); autoPool(s); }); }
 export function playersContinue() {
   const N = effN();
-  cmd(`Set up ${N} players`, s => {
+  // With nobody to add the deal stands, so a seat swap after dealing keeps everyone's card. Added seats deal again.
+  if (A.s.players.length < N) cmd(`Set up ${N} players`, s => {
     let k = 1; while (s.players.length < N) { let name: string; do { name = "Player " + k++; } while (s.players.some(p => p.name === name)); E.addPlayer(s, name); }
     afterPlayersChange(s);
   });

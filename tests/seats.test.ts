@@ -10,6 +10,10 @@ import { Cloud } from "@/lib/client/cloud";
 import * as act from "@/lib/client/actions";
 import { memoryStore } from "@/lib/server/store";
 import { handleRoom } from "@/lib/server/rooms";
+import { tvSeatsOf } from "@/components/stage/TvSeats";
+import { SeatKey } from "@/components/gm/Players";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const E: any = Engine;
 const NAMES = ["Asha", "Dev", "Riya", "Kabir", "Isha", "Neha"];
@@ -78,6 +82,31 @@ describe("swapping seats in setup", () => {
     const stage: any = await handleRoom(store, "GET", { action: "stage", code }, {});
     expect(stage.seats.map((x: any) => x.name)).toEqual(["Riya", "Dev", "Asha", "Kabir", "Isha", "Neha"]);
     expect(stage.seats.find((x: any) => x.id === riya).joined).toBe(true);
+    // Continue with the same players keeps the deal, and Riya's phone keeps her card after the next sync
+    act.playersContinue();
+    expect(A.s.setup.dealt).toBe(true);
+    expect(A.s.players.every(p => p.roleId)).toBe(true);
+    await Online.push(true);
+    const after: any = await handleRoom(store, "GET", { action: "view", code, seat: riya, token }, {});
+    expect(JSON.stringify(after.view.card)).toBe(card);
+  });
+  test("Continue after a swap keeps the deal, and the pass-around goes in the new seat order", () => {
+    act.deal();
+    const roles = A.s.players.map(p => [p.id, p.roleId]);
+    act.swapSeats(P("Dev").id, P("Isha").id);
+    act.playersContinue();
+    expect(A.s.setup.dealt).toBe(true);
+    expect(roles.every(([id, r]) => A.s.players.find(p => p.id === id)!.roleId === r)).toBe(true);
+    act.revealAll();
+    expect((A.ui.overlay as any).queue.map((id: string) => A.s.players.find(p => p.id === id)!.name)).toEqual(["Asha", "Isha", "Riya", "Kabir", "Dev", "Neha"]);
+  });
+  test("Continue that adds seats still deals again", () => {
+    act.deal();
+    act.targetSet(8);
+    act.playersContinue();
+    expect(A.s.players.length).toBe(8);
+    expect(A.s.setup.dealt).toBe(false);
+    expect(A.s.players.every(p => !p.roleId)).toBe(true);
   });
 });
 
@@ -145,5 +174,38 @@ describe("what the TV gets", () => {
     const before = keys(publicView(A.s));
     act.swapSeats(P("Dev").id, P("Isha").id);
     expect(keys(publicView(A.s))).toBe(before);
+  });
+});
+
+describe("the TV's seats", () => {
+  const ps = [
+    { id: "a", name: "Asha", alive: false, role: "Villager" }, // announced death
+    { id: "b", name: "Dev", alive: true, role: "Godfather" }, // exposed by the Accuser
+    { id: "c", name: "Riya", alive: true, role: null },
+  ];
+  test("at night every seat shows only its name", () => {
+    expect(tvSeatsOf({ phase: "night", players: ps }, ps)).toEqual([{ id: "a", name: "Asha" }, { id: "b", name: "Dev" }, { id: "c", name: "Riya" }]);
+  });
+  test("by day the out seats and announced roles show again", () => {
+    const day = tvSeatsOf({ phase: "day", players: ps, vote: { trial: { id: "c" } } }, ps);
+    expect(day[0]).toMatchObject({ out: true, role: "Villager" });
+    expect(day[1]).toMatchObject({ out: false, role: "Godfather" });
+    expect(day[2]).toMatchObject({ lit: true });
+  });
+});
+
+describe("markers on the Game Master's seats", () => {
+  test("a doused player shows in the key under the table, by seat number", () => {
+    for (const p of A.s.players) E.setRole(A.s, p, p.name === "Isha" ? "godfather" : "villager");
+    E.startGame(A.s);
+    P("Riya").fx.doused = true;
+    const html = renderToStaticMarkup(createElement(SeatKey));
+    expect(html).toContain("Riya");
+    expect(html).toContain("Doused");
+    expect(html).toContain(">3<");
+    expect(html).not.toContain("Asha");
+  });
+  test("with no markers there is no key", () => {
+    expect(renderToStaticMarkup(createElement(SeatKey))).toBe("");
   });
 });

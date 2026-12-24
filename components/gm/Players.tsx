@@ -55,16 +55,37 @@ export function StatsStrip() {
   );
 }
 
-/** The players round the table, for the Game Master only: who is out, who is on trial, and each role. */
+/** Each seat's markers on the Game Master's table (doused, poisoned, uses left…), leaving out "Dead": the seat shows that. */
+const seatMarks = (p: Player) => fxChips(p).filter(c => !c.t.startsWith("Dead"));
+
+/** The key under the table: by seat number, each player who has a marker, with their markers. Game Master only. */
+export function SeatKey() {
+  const rows = A.s.players.map((p, i) => ({ p, no: i + 1, chips: seatMarks(p) })).filter(x => x.chips.length);
+  if (!rows.length) return null;
+  return (
+    <ul className="seat-key" aria-label="Markers by seat">
+      {rows.map(({ p, no, chips }) => (
+        <li key={p.id}><span className="no num">{no}</span><span className="nm">{p.name}</span>
+          <span className="fx">{chips.map((c, i) => <span key={i} className={`chip ${c.tone || ""}`}>{c.t}</span>)}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+/** The players round the table, for the Game Master only: who is out, who is on trial, each role, and a dot on each
+ *  seat with markers, listed in the key underneath. */
 function PlayersTable() {
   const s = A.s; const trial = s.phase === "day" && s.dayState && s.dayState.open && s.dayState.trial ? s.dayState.trial.accused : null;
-  return <SeatTable label="Players round the table" onTap={id => act.openSheet("player", { id })}
-    seats={s.players.map((p, i) => {
-      const r = p.roleId ? role(p.roleId) : null; const rl = r ? r.name : "Not dealt";
-      const chips = fxChips(p).map(c => c.t);
-      return { id: p.id, name: p.name, sub: rl, out: !p.alive, lit: p.id === trial,
-        label: `Seat ${i + 1}, ${p.name}, ${rl}, ${p.alive ? "alive" : "dead"}${p.id === trial ? ", on trial" : ""}${chips.length ? ". " + chips.join(", ") : ""}` };
-    })} />;
+  return <>
+    <SeatTable label="Players round the table" onTap={id => act.openSheet("player", { id })}
+      seats={s.players.map((p, i) => {
+        const r = p.roleId ? role(p.roleId) : null; const rl = r ? r.name : "Not dealt";
+        const chips = fxChips(p).map(c => c.t);
+        return { id: p.id, name: p.name, sub: rl, out: !p.alive, lit: p.id === trial, marked: seatMarks(p).length > 0,
+          label: `Seat ${i + 1}, ${p.name}, ${rl}, ${p.alive ? "alive" : "dead"}${p.id === trial ? ", on trial" : ""}${chips.length ? ". " + chips.join(", ") : ""}` };
+      })} />
+    <SeatKey />
+  </>;
 }
 
 export function PlayersView() {

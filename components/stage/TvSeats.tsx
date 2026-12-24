@@ -1,11 +1,20 @@
 "use client";
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // The seating map on the TV: the players round the table, seat 1 at the top and the rest clockwise, from the public
 // view only. Before the game it shows who has joined. In play, a player who is out is struck through, with their role
-// once it has been announced, and a player on trial is lit. At night every living seat looks the same.
+// once it has been announced, and a player on trial is lit. At night every seat looks the same.
 import { useEffect, useRef, useState } from "react";
 import { seatLayout, tableHeight } from "@/lib/client/seats";
 
 export interface TvSeat { id: string; name: string; role?: string | null; out?: boolean; lit?: boolean; waiting?: boolean }
+
+/** The TV's seats from the public view: names, who is out (with a role only once announced) and who is on trial.
+ *  At night every seat looks the same: a name and nothing else. */
+export function tvSeatsOf(pv: any, ps: any[]): TvSeat[] {
+  if (pv.phase === "night") return ps.map(p => ({ id: p.id, name: p.name }));
+  return ps.map(p => ({ id: p.id, name: p.name, role: p.role || null, out: !p.alive,
+    lit: !!(pv.vote && pv.vote.trial && pv.vote.trial.id === p.id), waiting: (pv.phase === "setup" || !pv.players) && !p.joined }));
+}
 
 export function TvSeats({ seats, label }: { seats: TvSeat[]; label: string }) {
   const box = useRef<HTMLDivElement>(null); const [width, setWidth] = useState(0);
