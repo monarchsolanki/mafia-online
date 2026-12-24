@@ -120,7 +120,7 @@ export interface Game {
   day: number;
   players: Player[];
   customRoles: Record<string, Role>;
-  setup: { style: string; pool: Record<string, number>; seed: number; autoRecommend?: boolean; poolTouched?: boolean; dealt?: boolean; revealed?: boolean; targetN?: number; disabled?: string[]; decoys?: number };
+  setup: { style: string; pool: Record<string, number>; seed: number; autoRecommend?: boolean; poolTouched?: boolean; dealt?: boolean; revealed?: boolean; targetN?: number; disabled?: string[]; decoys?: number; /** The saved group the players were loaded from, so its seats can be saved back. */ group?: string };
   config: Record<string, any>;
   actions: Action[];
   dayState: DayState | null;
