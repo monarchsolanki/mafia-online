@@ -315,5 +315,6 @@ declare const Engine: {
   decideWill(s: Game, key: WillKey, body: string | null): boolean;
   shownWills(s: Game): ShownWill[];
   readonly WILL_LIMIT: number;
+  exposedRole(s: Game, p: Player): string | null;
 };
 export default Engine;

@@ -37,8 +37,9 @@ export function publicView(s: Game): any {
   const lastDeath = (id: string) => s.deaths.slice().reverse().find(d => d.id === id);
   const pv: any = { phase, night: s.night, day: s.day, dealt: !!s.setup.dealt,
     players: s.players.map(p => { const alive = s.phase === "setup" || p.alive || hide.has(p.id); const d = alive ? null : lastDeath(p.id);
-      const told = d ? E.toldRole(s, d) : null; // a role kept back at dawn stays off the phones and the TV
-      return { id: p.id, name: p.name, alive, role: told ? told : p.alive && p.fx.exposed ? E.getRole(s, p.roleId).name : null }; }) };
+      // Use the public life here too. Losing an Accuser's label would give away a death before dawn.
+      const role = alive ? E.exposedRole(s, p) : d ? E.toldRole(s, d) : null;
+      return { id: p.id, name: p.name, alive, role }; }) };
   if ((s.phase === "day" || s.phase === "ended") && s.lastAnnounce && s.lastAnnounce.n === s.day) {
     const a = E.dawnAnnouncement(s, s.day); const f = s.lastAnnounce.format; const recs: any[] = (s.reports[s.day] && s.reports[s.day].deaths) || [];
     const showRole = f === "role" || f === "full", showCause = f === "cause" || f === "full";
