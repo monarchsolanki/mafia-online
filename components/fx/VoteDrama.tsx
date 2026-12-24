@@ -1,45 +1,63 @@
 "use client";
 // The vote, told one ballot at a time, and the accused's last words. Shared by the Game Master's phone and every player's phone.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { Shrink } from "@/components/stage/TvFit";
 import { Icon } from "@/components/ui/Icon";
 import { haptic } from "@/lib/client/sound";
+import type { RevealedBallot as Ballot } from "@/lib/engine/engine";
+import { revealStep, revealedTally, targetLabel, type RevealPace, type RevealPhase } from "@/lib/client/voteReveal";
 
-export interface Ballot { from: string; to: string; w?: number }
+interface VoteProps {
+  ballots: Ballot[]; outcome: string; round?: number; doneLabel?: string; onDone: () => void;
+  autoAdvance?: boolean; pace?: RevealPace;
+  renderSeats?: (visibleBallots: Ballot[], phase: RevealPhase) => ReactNode;
+}
 const reduced = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Reveals ballots one by one while the tally grows, then says what the town decided. */
-export function VoteReveal({ ballots, outcome, onDone, doneLabel = "Continue", round }: { ballots: Ballot[]; outcome: string; onDone: () => void; doneLabel?: string; round?: number }) {
-  const [shown, setShown] = useState(reduced() ? ballots.length : 0);
+export function VoteReveal({ ballots, outcome, onDone, doneLabel = "Continue", round, autoAdvance = false, pace = "normal", renderSeats }: VoteProps) {
+  const [step, setStep] = useState(() => reduced() ? ballots.length + 1 : 0);
+  const { shown, phase, delay } = revealStep(ballots.length, step, pace, autoAdvance);
+  const advance = useEffectEvent(() => {
+    if (phase === "result") { onDone(); return; }
+    if (phase === "counting") haptic(12);
+    setStep(n => n + 1);
+  });
+  // The parent keys this component by reveal. Fresh payload objects and callbacks from a poll
+  // must never extend the current step, including the TV's final hold.
   useEffect(() => {
-    if (shown >= ballots.length) return;
-    const t = setTimeout(() => { setShown(n => n + 1); haptic(12); }, shown === 0 ? 900 : 750);
+    if (delay === null) return;
+    const t = setTimeout(advance, delay);
     return () => clearTimeout(t);
-  }, [shown, ballots.length]);
-  const done = shown >= ballots.length;
-  const order = useMemo(() => { const o: string[] = []; for (const b of ballots) if (!o.includes(b.to)) o.push(b.to); return o; }, [ballots]);
-  const totals: Record<string, number> = {}; for (const b of ballots.slice(0, shown)) totals[b.to] = (totals[b.to] || 0) + (b.w || 1);
-  const max = Math.max(1, ...ballots.reduce((acc, b) => { acc[order.indexOf(b.to)] = (acc[order.indexOf(b.to)] || 0) + (b.w || 1); return acc; }, [] as number[]));
-  const last = shown > 0 ? ballots[shown - 1] : null;
+  }, [step, delay]);
+  const done = phase === "result";
+  const visible = ballots.slice(0, shown);
+  const { rows, max } = revealedTally(visible);
+  const last = visible[shown - 1];
+  const body = (
+    <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: autoAdvance ? 0 : "6vh" }}>
+      <h1 className="display phase-title">The vote{round && round > 1 ? `, round ${round}` : ""}.</h1>
+      <p className="lead" aria-live="polite" style={{ minHeight: "3em", marginTop: 6 }}>
+        {last ? <span key={shown} className="settle" style={{ display: "inline-block" }}><b style={{ color: "var(--ink)" }}>{last.from}</b>{last.w && last.w > 1 ? ` (×${last.w})` : ""} votes for <b style={{ color: "var(--ink)" }}>{targetLabel(last)}</b></span> : ballots.length ? "Counting…" : "Nobody voted."}
+      </p>
+      {renderSeats?.(visible, phase)}
+      <div className={rows.length > 6 ? "stack tally-many" : "stack"} style={{ rowGap: 12, marginTop: 10 }}>
+        {rows.map(({ id, name, total }) => (
+          <div key={id} className="tally-row">
+            <span className="strong">{name}</span>
+            <span className="tally-bar"><i style={{ width: `${(total / max) * 100}%` }} /></span>
+            <b className="num">{total}</b>
+          </div>
+        ))}
+      </div>
+      {done && <p className="title settle" style={{ marginTop: 22 }}>{outcome}</p>}
+    </div>
+  );
   return (
     <div className="stage" role="dialog" aria-modal="true" aria-label="The vote">
-      <div className="stage-body" style={{ justifyContent: "flex-start", paddingTop: "6vh" }}>
-        <h1 className="display phase-title">The vote{round && round > 1 ? `, round ${round}` : ""}.</h1>
-        <p className="lead" aria-live="polite" style={{ minHeight: "3em", marginTop: 6 }}>
-          {last ? <span key={shown} className="settle" style={{ display: "inline-block" }}><b style={{ color: "var(--ink)" }}>{last.from}</b>{last.w && last.w > 1 ? ` (×${last.w})` : ""} votes for <b style={{ color: "var(--ink)" }}>{last.to}</b></span> : ballots.length ? "Counting…" : "Nobody voted."}
-        </p>
-        <div className="stack" style={{ gap: 12, marginTop: 10 }}>
-          {order.map(name => (
-            <div key={name} className="tally-row">
-              <span className="strong">{name}</span>
-              <span className="tally-bar"><i style={{ width: `${((totals[name] || 0) / max) * 100}%` }} /></span>
-              <b className="num">{totals[name] || 0}</b>
-            </div>
-          ))}
-        </div>
-        {done && <p className="title settle" style={{ marginTop: 22 }}>{outcome}</p>}
-      </div>
+      {autoAdvance ? <Shrink on origin="top center" className="vote-fit">{body}</Shrink> : body}
       <div className="stage-foot">
-        {!done && <button className="btn block ghost" onClick={() => setShown(ballots.length)}>Show all</button>}
+        {!done && <button className="btn block ghost" onClick={() => setStep(ballots.length + 1)}>Show all</button>}
         {done && <button className="btn block primary" onClick={onDone}>{doneLabel}</button>}
       </div>
     </div>
