@@ -47,6 +47,8 @@
 }
 /* The vote: the room turns to blood. */
 :root[data-act="vote"] { --ground: #5c0a1c; --ink: #ffedec; --ink-2: #f3b9bc; --accent: #ffa395; --blood: #ffd7d2; --on-blood: #4a0614; }
+:root[data-act="showdown"] { --ground: #200910; --ink: #fff1df; --ink-2: #ecc6bb; --accent: #ffad78; --blood: #ffd0bc; --on-blood: #320913; }
+.showdown-label { color: var(--accent); font-size: 1.12rem; font-weight: 710; margin: 20px 0 12px; }
 /* The end, in the winner's light. */
 :root[data-act="win-town"] {
   --ground: #dcebdc; --ink: #13261a; --ink-2: #3a5042; --accent: #2b7a4b; --blood: #a8162f; --on-blood: #fff4f1;
@@ -537,6 +539,14 @@ figure.ans-card figcaption b { font-size: 1.5rem; font-weight: 720; letter-spaci
 .tv-nominees { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 .tv-nominees > span { font-size: clamp(1.2rem, calc(2.2 * var(--u)), 2.3rem); font-weight: 650; padding: 8px 22px; border-radius: 999px; background: color-mix(in oklab, var(--ink) 12%, transparent); }
 .tv-clock { font-size: clamp(2.4rem, calc(6 * var(--u)), 6.5rem); font-weight: 760; margin-top: 24px; letter-spacing: 0.02em; }
+.tv-showdown .tv-lead { max-width: 42ch; overflow-wrap: anywhere; }
+.tv-showdown .tv-mega { font-size: calc(8.8 * var(--u)); }
+.final-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4%; padding: 0; margin: calc(4 * var(--v)) 0; }
+.final-seats li { display: flex; align-items: baseline; gap: 0.4em; padding: 0.3em 0; font-size: calc(4 * var(--u)); line-height: 1.05; border-top: 2px solid var(--ink-2); }
+.final-seats b { overflow-wrap: anywhere; font-stretch: 82%; letter-spacing: -0.02em; }
+.final-seats .num { font-size: 0.55em; color: var(--accent); }
+.final-seats .accused { border-color: var(--accent); color: var(--accent); }
+.tv-verdict { display: grid; height: 100%; place-items: center; text-align: center; padding: 5%; }
 .tv-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .tv-panel { background: color-mix(in oklab, var(--ink) 7%, transparent); border-radius: 22px; padding: 18px 20px; }
 .tv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

@@ -62,6 +62,7 @@ const CFG: [string, Cfg[]][] = [
   ]],
   ["Winning", [
     ["parity", "bool", "A killing faction wins at parity", "When its votes match everyone else's, it controls the vote. A revealed Mayor's extra votes and unused ghost votes count; a Sleeper still asleep does not vote with the Mafia."],
+    ["showdown", "bool", "Final showdown", "With four or fewer players left, slow down the vote reveal and pause before the result."],
     ["lastStand", "bool", "The Mafia's last stand", "When the last of the Mafia falls, they may name the town's investigator. Right, and they steal the win; wrong, and the Town wins."],
   ]],
   ["Running the game", [

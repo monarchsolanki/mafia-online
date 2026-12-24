@@ -5,6 +5,7 @@ import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from
 import type { Game, NightStep, RevealedBallot, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View, type Group } from "./store";
 import { Sound } from "./sound";
+import { townSpoken } from "./showdown";
 import { Voice } from "./voice";
 import { wakeLine, sleepLine, openLine, closeLine, dawnLine } from "./script";
 import { customText, decided } from "./lines";
@@ -513,7 +514,7 @@ function executionScene(targetId: string) {
   A.ui.overlay = { type: "execution", name: E.pname(s, targetId), spared: !!(r && r.spared), role: d ? d.publicRole : null, hidden: !!(d && s.config.revealOnDeath && d.cleaned), cause: r && r.spared ? null : "executed by the town",
     // an executed Jester wins and the game is already over: after the execution comes the end
     after: s.phase === "ended" ? () => { winScene(); emit(); } : undefined };
-  const ov = A.ui.overlay!; const nm = ov.name as string; const head = decided(s.id, s.day);
+  const ov = A.ui.overlay!; const nm = ov.name as string; const head = E.showdown(s) ? townSpoken : decided(s.id, s.day);
   narrate(ov.spared ? `${head} ${nm} was voted out — but survives. They are the Prince.`
     : `${head} ${nm} has been executed.${s.config.revealOnDeath ? (ov.hidden ? " Their role is hidden." : ov.role ? ` They were the ${ov.role}.` : "") : ""}`);
 }

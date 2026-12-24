@@ -1,4 +1,5 @@
 "use client";
+import { showdownLabel, townSpoken } from "@/lib/client/showdown";
 // A player's own phone. It sees ONLY this player's slice of the game, fetched with this phone's secret seat token.
 import { Awards } from "@/components/ui/Awards";
 import { WatchNight } from "@/components/night/NightCanvas";
@@ -138,6 +139,8 @@ async function load(markSeen?: boolean) {
       const lk = `${pvj.lastWords.target}|${pvj.lastWords.endsAt}`;
       if (!S.lw || S.lw.key !== lk) { const age = j.now && j.at ? Math.max(0, j.now - j.at) : 0; const left = typeof pvj.lastWords.left === "number" ? pvj.lastWords.left : pvj.lastWords.total * 1000; S.lw = { key: lk, end: Date.now() + Math.max(0, left - age) }; }
     } else S.lw = null;
+    // A new ballot or a cancellation can retire the reveal while this phone is still counting.
+    if (S.scene?.kind === "votes" && S.scene.key !== `${me.code}:${pvj.voteReveal?.key}:v`) S.scene = null;
     if (pvj.lastWords && pvj.voteReveal) { const vk = `${S.me!.code}:${pvj.voteReveal.key}:v`; if (!seenScenes().includes(vk)) markScene(vk); if (S.scene && S.scene.kind === "votes") S.scene = null; }
     if (!S.scene) { const sc = nextScene(j); if (sc) { S.scene = sc; S.reveal = null; haptic(sc.kind === "win" ? [50, 30, 50, 30, 50] : [30, 40, 30]); } }
     emit();
@@ -491,11 +494,11 @@ function SceneStage() {
   const sc = S.scene!; const pv = S.data.publicView || {};
   const done = () => { if (sc.key !== "replay") markScene(sc.key); S.scene = null; emit(); };
   if (sc.kind === "win") return <WinStage r={pv.result} onDone={done} />;
-  if (sc.kind === "votes" && pv.voteReveal) return <VoteReveal ballots={pv.voteReveal.ballots} outcome={pv.voteReveal.outcome} round={pv.voteReveal.round} onDone={done} />;
+  if (sc.kind === "votes" && pv.voteReveal) return <VoteReveal key={sc.key} pace={pv.showdown ? "showdown" : "normal"} ballots={pv.voteReveal.ballots} outcome={pv.voteReveal.outcome} round={pv.voteReveal.round} onDone={done} />;
   if (sc.kind === "execution" && pv.execution) {
     const x = pv.execution;
     if (x.spared) return <DeathScene heading="The town has decided." deaths={[]} custom={`${x.name} was voted out — but survived. They are the Prince.`} sound={false} onDone={done} />;
-    return <DeathScene heading="The town has decided." deaths={[{ name: x.name, role: x.role, hidden: x.hidden, cause: "executed by the town" }]} sound={false} onDone={done} />;
+    return <DeathScene heading={pv.showdown ? townSpoken : "The town has decided."} deaths={[{ name: x.name, role: x.role, hidden: x.hidden, cause: "executed by the town" }]} sound={false} onDone={done} />;
   }
   const a = pv.announce;
   if (!a) { done(); return null; }
@@ -613,6 +616,7 @@ function PlayScreen() {
         <section style={{ marginTop: "4vh" }}><h1 className="mega phase-title">Day {pv.day}.</h1></section>
         {me.today && me.today.mute && <p className="note warn" style={{ marginTop: 16 }}><Icon name="mute" size="sm" /><span><b>You’ve been blackmailed.</b> You may not speak today. You may still vote.</span></p>}
         {me.today && me.today.noVote && <p className="note warn" style={{ marginTop: 16 }}><Icon name="ban" size="sm" /><span>{me.today.why === "accused" ? <><b>Your accusation was wrong.</b> You may not vote today.</> : <><b>You’ve been silenced.</b> You may not vote today.</>}</span></p>}
+        {pv.showdown && pv.vote && <p className="showdown-label">{showdownLabel(pv.showdown)}</p>}
         <Vote pv={pv} />
         <Guesses />
         <Morning pv={pv} />
@@ -663,7 +667,9 @@ function goBack(): "handled" | "exit" {
 function actFor(): string {
   if (S.stage !== "play" || !S.data) return "dusk";
   const pv = S.data.publicView || {};
-  if (S.scene) { if (S.scene.kind === "announce") return "dawn"; if (S.scene.kind === "execution") return "vote"; }
+  if (S.scene?.kind === "announce") return "dawn";
+  if (pv.showdown && (pv.phase === "day" || S.scene?.kind === "votes" || S.scene?.kind === "execution")) return "showdown";
+  if (S.scene?.kind === "execution") return "vote";
   if (pv.phase === "ended" && pv.result) { const f = pv.result.faction; return f === "town" ? "win-town" : f === "mafia" ? "win-mafia" : f === "draw" ? "win-draw" : "win-solo"; }
   if (pv.phase === "night") return "night";
   if (pv.phase === "day") return pv.vote ? "vote" : "day";

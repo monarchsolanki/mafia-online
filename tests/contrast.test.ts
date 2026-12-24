@@ -20,7 +20,7 @@ for (const m of css.matchAll(/:root\[data-act="([a-z-]+)"\]\s*\{([^}]*)\}/g)) AC
 
 describe("phase colours stay legible", () => {
   test("every phase is covered", () => {
-    expect(Object.keys(ACTS).sort()).toEqual(["dawn", "day", "dusk", "night", "vote", "win-draw", "win-mafia", "win-solo", "win-town"]);
+    expect(Object.keys(ACTS).sort()).toEqual(["dawn", "day", "dusk", "night", "showdown", "vote", "win-draw", "win-mafia", "win-solo", "win-town"]);
   });
   for (const [act, t] of Object.entries(ACTS)) {
     const surface = (ink: number) => over(t.ink, t.ground, ink); // what .well, .tile, .btn, .chip, .seg draw: up to 13% ink over the ground
