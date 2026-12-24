@@ -214,7 +214,7 @@ export interface Diag { ok: boolean; storage?: string; steps: { name: string; ok
 export const Online = {
   avail: false as boolean | "unconfigured", cfg: null as any,
   // `closed`: the game whose afterlife guesses this room may have closed, kept with the room so a reload doesn't lose it
-  room: null as { code: string; hostSecret: string; closed?: string | null } | null,
+  room: null as { code: string; hostSecret: string; closed?: string | null; version?: number } | null,
   status: { seats: [] as { id: string; name: string; claimed: boolean; seen: boolean }[], votes: [] as any[], night: [] as any[], chat: [] as any[] },
   readChat: false,
   sb: null as SupabaseClient | null, ch: null as RealtimeChannel | null,
@@ -358,7 +358,11 @@ export const Online = {
       if (force || sig !== this.lastSent) {
         // The room may accept a push even if its acknowledgement gets lost.
         this.lastSent = "";
-        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: Date.now(), ...payload });
+        // Reserve the version before dispatch. A timeout or reload can leave the previous write in flight.
+        // Keep it with the room so undo, rematch and a clock adjustment never reuse a version.
+        room.version = Math.max(Date.now(), (room.version || 0) + 1);
+        LS.set(OKEY, room);
+        await this.pushRequest("sync", { code: room.code, hostSecret: room.hostSecret, version: room.version, ...payload });
         if (this.room !== room) return;
         this.lastSent = sig;
         if (this.ch) Promise.resolve(this.ch.send({ type: "broadcast", event: "update", payload: {} })).catch(() => {});
@@ -376,16 +380,21 @@ export const Online = {
     }
   },
   async refresh() {
-    if (!this.room) return;
+    const room = this.room; if (!room) return;
     const key = voteKey(A.s); const nk = nightKeyOf(A.s);
     try {
-      const j = await this.api("status", { code: this.room.code, hostSecret: this.room.hostSecret, voteKey: key, nightKey: phoneMode(A.s) === "off" ? "" : nk, chat: this.readChat });
+      const j = await this.api("status", { code: room.code, hostSecret: room.hostSecret, voteKey: key, nightKey: phoneMode(A.s) === "off" ? "" : nk, chat: this.readChat });
+      // A delayed poll can outlive the room or arrive on a different night of the same game.
+      if (this.room !== room || nk !== nightKeyOf(A.s)) return;
       j.night = j.night || []; j.chat = j.chat || [];
       const before = JSON.stringify([this.status.seats, this.status.night, this.status.chat]); this.status = j; const hadErr = !!this.err; this.err = "";
       const votesChanged = applyRemoteVotes(j.votes, key); const nightChanged = applyRemoteNight(j.night, nk);
       const changed = votesChanged || nightChanged;
       if (changed) { save(); emit(); } else if (hadErr || before !== JSON.stringify([j.seats, j.night, j.chat])) emit();
-    } catch (e: any) { this.err = e.message; if (e.status === 404 || e.status === 403) this.lost(); }
+    } catch (e: any) {
+      if (this.room !== room) return;
+      this.err = e.message; if (e.status === 404 || e.status === 403) this.lost();
+    }
   },
   lost() { willReader.clear(); this.disconnect(); this.room = null; LS.del(OKEY); this.status = { seats: [], votes: [], night: [], chat: [] }; toast("The online room has closed. Host a new one to reconnect the phones."); emit(); },
   async resetSeat(id: string) {
@@ -406,7 +415,7 @@ export const willReader = createWillReader(() =>
 /** Night choices sent from phones become recorded actions, checked again against the rules engine.
  *  Each phone change is applied once, so the Game Master can still overrule it on this phone. */
 export function applyRemoteNight(rows: any[], key: string): boolean {
-  const s = A.s; if (!key || s.phase !== "night" || !rows || !rows.length) return false;
+  const s = A.s; if (!key || key !== nightKeyOf(s) || !rows || !rows.length) return false;
   if (!s.nightUi || s.nightUi.night !== s.night) s.nightUi = { night: s.night, visited: {} };
   const ui = s.nightUi; ui.phone = ui.phone || {};
   const steps = E.nightSteps(s); let changed = false, fresh = 0;

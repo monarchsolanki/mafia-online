@@ -139,6 +139,9 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
     case "sync": {
       if (!isPost) fail(405, "Use POST.");
       const room = await hostRoom(store, b);
+      // Older callers that omit a version still get a new one, even within the same millisecond.
+      const version = b.version ?? Math.max(Date.now(), Number(room.version) + 1);
+      if (!Number.isSafeInteger(version) || version <= 0) fail(400, "Bad room version.");
       const seats = Array.isArray(b.seats) ? b.seats : fail(400, "seats missing");
       if (seats.length > LIMITS.seats) fail(400, `At most ${LIMITS.seats} players.`);
       const views = b.views && typeof b.views === "object" ? b.views : {};
@@ -154,13 +157,12 @@ export async function handleRoom(store: Store, method: string, q: Record<string,
         return { seat_id: s.id, ord: i, name: s.name.slice(0, LIMITS.name), view };
       });
       if (size(publicView) > LIMITS.publicView) fail(413, "Public view too large.");
-      await store.upsertSeats(room.code, rows);
-      const keep = rows.map((r: any) => r.seat_id);
-      // then the guesses of seats taken out, once they are gone. A seat that is there again by then is never touched,
-      // and if this fails, the next claim of that seat clears them anyway
-      await store.deleteSeatsExcept(room.code, keep);
+      // Check at the write, since a later announcement can finish while this request is waiting.
+      if (!await store.syncRoom(room.code, room.host_hash, version, rows, publicView)) {
+        fail(409, "This room already has a newer update.");
+      }
+      // Cleanup checks which seats still exist, so it can safely run after the announcement.
       await store.pruneGuesses(room.code).catch(() => { /* housekeeping only */ });
-      await store.updateRoom(room.code, { version: Number(b.version) || Date.now(), public_view: publicView, updated_at: new Date().toISOString() });
       return { ok: true };
     }
     case "status": {

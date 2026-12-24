@@ -71,13 +71,12 @@ export interface Store {
   // rooms
   getRoom(code: string): Promise<Row | null>;
   insertRoom(room: Row): Promise<boolean>;
-  updateRoom(code: string, patch: Row): Promise<void>;
+  /** Commit private seats and the public view together, only for this host and a strictly newer version. */
+  syncRoom(code: string, hostHash: string, version: number, rows: Row[], publicView: Row): Promise<boolean>;
   deleteRoom(code: string): Promise<void>;
   pruneRooms(beforeIso: string): Promise<void>;
   listSeats(code: string): Promise<Row[]>;
   getSeat(code: string, id: string): Promise<Row | null>;
-  upsertSeats(code: string, rows: Row[]): Promise<void>;
-  deleteSeatsExcept(code: string, keep: string[]): Promise<void>;
   claimSeat(code: string, id: string, tokenHash: string): Promise<boolean>;
   /** Replace a seat's token hash only if it still holds `from` — so two requests can never both act on the same state. */
   swapSeatToken(code: string, id: string, from: string, to: string | null): Promise<boolean>;
@@ -176,19 +175,30 @@ function supabaseStore({ url, secretKey }: { url: string; secretKey: string }): 
       try { await req("POST", "rooms", room, "return=minimal"); return true; }
       catch (e: any) { if (e.dbStatus === 409) return false; throw e; }
     },
-    async updateRoom(code, patch) { await req("PATCH", `rooms?code=eq.${q(code)}`, patch, "return=minimal"); },
+    async syncRoom(code, hostHash, version, rows, publicView) {
+      try {
+        return await req("POST", "rpc/room_sync", {
+          p_room: code, p_host: hostHash, p_version: version, p_seats: rows, p_public: publicView,
+        }) === true;
+      } catch (e: any) {
+        // Keep pre-upgrade rooms working until the owner installs room_sync. Never retry a failed transaction
+        // as separate writes. Only a missing function permits this older, non-atomic path.
+        if (e.dbCode !== "PGRST202") throw e;
+      }
+      const room = await this.getRoom(code);
+      if (!room || room.host_hash !== hostHash || version <= room.version) return false;
+      if (rows.length) await req("POST", "seats?on_conflict=room_code,seat_id",
+        rows.map(row => ({ ...row, room_code: code })), "resolution=merge-duplicates,return=minimal");
+      const filter = rows.length ? `&seat_id=not.in.(${rows.map(row => q(row.seat_id)).join(",")})` : "";
+      await req("DELETE", `seats?room_code=eq.${q(code)}${filter}`, undefined, "return=minimal");
+      const updated = await req("PATCH", `rooms?code=eq.${q(code)}&version=lt.${version}`,
+        { version, public_view: publicView, updated_at: new Date().toISOString() }, "return=representation");
+      return updated.length === 1;
+    },
     async deleteRoom(code) { await req("DELETE", `rooms?code=eq.${q(code)}`, undefined, "return=minimal"); },
     async pruneRooms(beforeIso) { await req("DELETE", `rooms?updated_at=lt.${q(beforeIso)}`, undefined, "return=minimal"); },
     async listSeats(code) { return req("GET", `seats?room_code=eq.${q(code)}&select=seat_id,ord,name,token_hash,claimed_at,seen_at&order=ord.asc`); },
     async getSeat(code, id) { return first(await req("GET", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(id)}&select=*`)); },
-    async upsertSeats(code, rows) {
-      if (!rows.length) return;
-      await req("POST", "seats?on_conflict=room_code,seat_id", rows.map(r => ({ room_code: code, seat_id: r.seat_id, ord: r.ord, name: r.name, view: r.view })), "resolution=merge-duplicates,return=minimal");
-    },
-    async deleteSeatsExcept(code, keep) {
-      const filter = keep.length ? `&seat_id=not.in.(${keep.map(q).join(",")})` : "";
-      await req("DELETE", `seats?room_code=eq.${q(code)}${filter}`, undefined, "return=minimal");
-    },
     async claimSeat(code, id, tokenHash) {
       const rows = await req("PATCH", `seats?room_code=eq.${q(code)}&seat_id=eq.${q(id)}&token_hash=is.null`, { token_hash: tokenHash, claimed_at: new Date().toISOString() }, "return=representation");
       return Array.isArray(rows) && rows.length === 1;
@@ -304,18 +314,25 @@ export function memoryStore(): Store {
     kind: "memory",
     async getRoom(code) { return clone(rooms.get(code)) || null; },
     async insertRoom(room) { if (rooms.has(room.code)) return false; rooms.set(room.code, Object.assign({ updated_at: now() }, clone(room))); return true; },
-    async updateRoom(code, patch) { const r = rooms.get(code); if (r) Object.assign(r, clone(patch)); },
+    async syncRoom(code, hostHash, version, rows, publicView) {
+      const room = rooms.get(code);
+      if (!room || room.host_hash !== hostHash || version <= room.version) return false;
+      // Prepare the complete snapshot, then publish it without yielding. A retained seat keeps its claim and PIN.
+      const previous = seatsOf(code), next = new Map<string, Row>();
+      for (const row of rows) {
+        const seat = previous.get(row.seat_id) || { token_hash: null, claimed_at: null, seen_at: null };
+        next.set(row.seat_id, { ...seat, ...clone(row) });
+      }
+      Object.assign(room, { version, public_view: clone(publicView), updated_at: now() });
+      seats.set(code, next);
+      // Matches the foreign key on last_wills.
+      wills.get(code)?.forEach((row, k, all) => { if (!next.has(row.seat)) all.delete(k); });
+      return true;
+    },
     async deleteRoom(code) { rooms.delete(code); seats.delete(code); votes.delete(code); nightActs.delete(code); chats.delete(code); guesses.delete(code); wills.delete(code); },
     async pruneRooms(beforeIso) { for (const [c, r] of rooms) if ((r.updated_at || "") < beforeIso) await store.deleteRoom(c); },
     async listSeats(code) { return [...seatsOf(code).values()].sort((a, b) => a.ord - b.ord).map(s => clone({ seat_id: s.seat_id, ord: s.ord, name: s.name, token_hash: s.token_hash, claimed_at: s.claimed_at, seen_at: s.seen_at })); },
     async getSeat(code, id) { return clone(seatsOf(code).get(id)) || null; },
-    async upsertSeats(code, rows) { const m = seatsOf(code); for (const r of rows) { const cur = m.get(r.seat_id) || { seat_id: r.seat_id, token_hash: null, claimed_at: null, seen_at: null }; Object.assign(cur, clone({ ord: r.ord, name: r.name, view: r.view })); m.set(r.seat_id, cur); } },
-    async deleteSeatsExcept(code, keep) {
-      const m = seatsOf(code);
-      for (const id of [...m.keys()]) if (!keep.includes(id)) m.delete(id);
-      // Matches the foreign key on last_wills.
-      wills.get(code)?.forEach((row, k, rows) => { if (!m.has(row.seat)) rows.delete(k); });
-    },
     async claimSeat(code, id, tokenHash) { const s = seatsOf(code).get(id); if (!s || s.token_hash) return false; s.token_hash = tokenHash; s.claimed_at = now(); return true; },
     async swapSeatToken(code, id, from, to) { const s = seatsOf(code).get(id); if (!s || s.token_hash !== from) return false; s.token_hash = to; return true; },
     async patchSeat(code, id, patch) { const s = seatsOf(code).get(id); if (s) Object.assign(s, clone(patch)); },
