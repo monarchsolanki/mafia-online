@@ -103,7 +103,9 @@ export interface RevealedBallot {
   fromId?: string; toId?: string; kind?: "player" | "skip" | "guilty" | "innocent";
 }
 export interface DayState { nominees: string[]; votes: Record<string, string>; open: boolean; round: number; done: boolean; result: any; startedAt: number;
-  reveal?: { key: string; round: number; ballots: RevealedBallot[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
+  reveal?: { key: string; round: number; ballots: RevealedBallot[]; outcome: string;
+    /** The public seats at the lock (who was out, and any role already public). Missing on reveals saved before 2.4. */
+    table?: { id: string; alive: boolean; role: string | null }[] }; lastWords?: { target: string; endsAt: number; total: number };
   trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number;
   /** Set while the Game Master's phone reveals a locked-in result: no vote may change. */ locked?: boolean;
   /** Public count at opening, or zero for an ordinary vote. */ showdown?: number;

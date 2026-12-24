@@ -11,7 +11,7 @@ import { wakeLine, sleepLine, openLine, closeLine, dawnLine } from "./script";
 import { customText, decided } from "./lines";
 import { Cloud } from "./cloud";
 import { sheetPath } from "./rolesheet";
-import { replayTvOf, sceneNightOf, willReader } from "./online";
+import { publicView, replayTvOf, sceneNightOf, willReader } from "./online";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -569,7 +569,9 @@ function revealVotes(then: () => void, choice?: string, again?: string) {
   });
   const outcome = voteOutcome(s, choice);
   if (!ballots.length) { then(); return; }
-  ds.reveal = { key: again || `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again
+  // `table`: the TV's seats as the room saw them at the lock, so the execution that follows can't show on the table early
+  const table = publicView(s).players.map((p: any) => ({ id: p.id, alive: !!p.alive, role: p.role || null }));
+  ds.reveal = { key: again || `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome, table }; save(); // unique, so a corrected re-count is shown again
   A.ui.overlay = { type: "votes", ballots, outcome, round: ds.round, then }; emit();
 }
 export function finishVotes() { const ov = A.ui.overlay; A.ui.overlay = null; emit(); if (ov && ov.then) ov.then(); }
