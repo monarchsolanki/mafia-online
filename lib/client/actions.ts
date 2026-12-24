@@ -2,7 +2,7 @@
 // Everything the Game Master can do. Each function is the old app's handler, unchanged in behaviour.
 import E from "@/lib/engine/engine";
 import { recordPlayed, playedHistory, recentRoles, rateGame, recordResult } from "./history";
-import type { Game, NightStep, WillKey } from "@/lib/engine/engine";
+import type { Game, NightStep, RevealedBallot, WillKey } from "@/lib/engine/engine";
 import { A, taste, emit, cmd, save, savePrefs, saveLibrary, setupMut, toast, confirmSheet, top0, resetUi, lastHist, effN, autoPool, roleCount, afterPlayersChange, plural, P, migrate, type View, type Group } from "./store";
 import { Sound } from "./sound";
 import { Voice } from "./voice";
@@ -560,7 +560,12 @@ export function voteOutcome(s: Game, choice?: string | null): string {
 function revealVotes(then: () => void, choice?: string, again?: string) {
   const s = A.s; const ds = s.dayState; if (!ds) { then(); return; }
   const nm = (id: string) => voteName(s, id);
-  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map(p => ({ from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(ds.votes[p.id]), w: E.voteWeight(s, p) }));
+  const ballots = s.players.filter(p => ds.votes[p.id] !== undefined).map((p): RevealedBallot => {
+    const target = ds.votes[p.id];
+    const voter = { fromId: p.id, from: p.alive ? p.name : `${p.name} (ghost)`, to: nm(target), w: E.voteWeight(s, p) };
+    if (target === "skip" || target === "guilty" || target === "innocent") return { ...voter, kind: target };
+    return { ...voter, kind: "player", toId: target };
+  });
   const outcome = voteOutcome(s, choice);
   if (!ballots.length) { then(); return; }
   ds.reveal = { key: again || `D${s.day}R${ds.round}-${Date.now().toString(36)}`, round: ds.round, ballots, outcome }; save(); // unique, so a corrected re-count is shown again

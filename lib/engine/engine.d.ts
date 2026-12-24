@@ -97,8 +97,13 @@ export interface ReportAct { actor: string; kind: string; chosen: string[]; targ
 export interface Action { key: string; actor: string; ab: string; targets: string[]; opts: Record<string, any>; at?: number }
 export interface WinCheck { status: "ongoing" | "over"; faction?: string; reason?: string; winners?: { id: string; why: string }[]; auto?: boolean; blockers?: string[] }
 export interface Pending { id: string; type: "hunter" | "haunt" | "laststand"; actor: string; choices?: string[] }
+/** Older saved reveals have only the labels and weight. Never infer a seat from a label. */
+export interface RevealedBallot {
+  from: string; to: string; w?: number;
+  fromId?: string; toId?: string; kind?: "player" | "skip" | "guilty" | "innocent";
+}
 export interface DayState { nominees: string[]; votes: Record<string, string>; open: boolean; round: number; done: boolean; result: any; startedAt: number;
-  reveal?: { key: string; round: number; ballots: { from: string; to: string; w?: number }[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
+  reveal?: { key: string; round: number; ballots: RevealedBallot[]; outcome: string }; lastWords?: { target: string; endsAt: number; total: number };
   trial?: { accused: string } | null; trials?: number; lastVerdict?: { accused: string; guilty: number | null; innocent: number | null; reason: string } | null; ballotEndsAt?: number | null; ballotTotal?: number;
   /** Set while the Game Master's phone reveals a locked-in result: no vote may change. */ locked?: boolean;
   /** The Game Master's tie-break for the locked-in result, if they made one. */ lockChoice?: string | null;
