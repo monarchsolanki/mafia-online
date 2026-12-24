@@ -327,5 +327,6 @@ declare const Engine: {
   unlockVote(s: Game): Game;
   showdown(s: Game): number;
   readonly WILL_LIMIT: number;
+  exposedRole(s: Game, p: Player): string | null;
 };
 export default Engine;
